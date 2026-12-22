@@ -1,15 +1,13 @@
-# Minimal Agent Runtime（最小化 Agent 运行时）
+# Minimal Agent Runtime
+
+一个不依赖 Agent 编排框架的轻量级 Agent Runtime。模型负责选择工具，Agent Loop、工具注册与执行、Session 持久化、上下文管理、长期记忆和执行追踪均由本项目实现。（最小化 Agent 运行时）
 
 一个不依赖 Agent 编排框架实现的轻量级 Agent 运行时。
 
 工具选择由大语言模型（LLM）决定；Agent Loop、工具注册、Session 持久化、上下文策略、长期记忆和 Trace 均由本项目自行实现，不使用 LangGraph、OpenHands、OpenClaw、PI 等框架替代核心执行流程。
 
-## 提交材料（HR 可直接查看）
 
-- [项目说明与运行方式（README）](README.md)：项目功能、技术方案、运行方法和测试情况。
-- [第四题：Agent 幂等与重试机制](docs/第四题-Agent幂等与重试机制.md)：笔试题完整回答，包含设计思路、仓库实现和后续改进。
-- [项目问题与解决方案](docs/项目问题与解决方案.md)：开发过程中遇到的问题、处理方式及验证结果。
-- [AI Prompt 与问题解决记录](docs/AI Prompt 与问题解决记录.md)：代表性 Prompt、协作分工、方案取舍、问题解决过程及人工验证。
+
 
 ## 项目范围与功能
 
@@ -55,7 +53,7 @@ API 默认监听 `http://127.0.0.1:8000`，交互式接口文档位于 `/docs`�
 | `WORKSPACE_ROOT` | `data/workspace` | `fs_read` / `fs_write` 的工作区根目录；工具路径不能越过该目录。 |
 | `APPROVAL_TTL_SECONDS` | `600` | 审批保持可决定、可消费状态的有效时间。 |
 
-## API 接口
+## API 接口 接口
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
@@ -265,7 +263,7 @@ pytest
 
 ## 开发记录
 
-- [docs/AI Prompt 与问题解决记录.md](docs/AI Prompt 与问题解决记录.md)：代表性 Prompt、协作分工、方案取舍、问题解决过程及人工验证。
+- [docs/AI Prompt 与问题解决记录.md](docs/AI Prompt 与问题解决记录.md)：代表性 Prompt、协作分工、方案取舍、问题解决过程及验证。
 - [docs/项目问题与解决方案.md](docs/项目问题与解决方案.md)：开发过程中发现的问题、处理方式与测试验证。
 
 ## 当前限制
