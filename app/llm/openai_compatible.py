@@ -1,11 +1,16 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
 from app.agent.models import AssistantTurn, ToolCall
+
+
+_LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 
 class LLMConfigurationError(RuntimeError):
@@ -14,6 +19,50 @@ class LLMConfigurationError(RuntimeError):
 
 class LLMRequestError(RuntimeError):
     pass
+
+
+def normalize_endpoint(base_url: str) -> str:
+    """Validate provider URL and return a chat-completions endpoint.
+
+    This extracts the URL safety boundary used by ACC's standalone runtime,
+    without importing ACC's CLI or persistence kernel.
+    """
+    base = (base_url or "").strip()
+    if not base:
+        raise LLMConfigurationError("LLM_BASE_URL is empty")
+    try:
+        parts = urlsplit(base)
+        hostname = parts.hostname
+    except ValueError as exc:
+        raise LLMConfigurationError(f"Invalid LLM_BASE_URL: {exc}") from exc
+
+    if parts.scheme.lower() not in {"http", "https"} or not hostname:
+        raise LLMConfigurationError("LLM_BASE_URL must be an absolute HTTP(S) URL")
+    if parts.username or parts.password:
+        raise LLMConfigurationError(
+            "Do not embed credentials in LLM_BASE_URL; use LLM_API_KEY"
+        )
+    if parts.query or parts.fragment:
+        raise LLMConfigurationError(
+            "LLM_BASE_URL must not contain a query string or fragment"
+        )
+    if parts.scheme.lower() == "http" and hostname.lower() not in _LOOPBACK_HOSTS:
+        raise LLMConfigurationError(
+            "Plain HTTP is allowed only for localhost/loopback model endpoints"
+        )
+
+    path = parts.path.rstrip("/")
+    if not path.endswith("/chat/completions"):
+        path = f"{path}/chat/completions"
+    return urlunsplit((parts.scheme.lower(), parts.netloc, path, "", ""))
+
+
+def redact_sensitive(text: str, secret: str) -> str:
+    """Redact the configured key and common sk- prefixed tokens."""
+    result = str(text or "")
+    if secret and len(secret) >= 3:
+        result = result.replace(secret, "***")
+    return re.sub(r"\bsk-[A-Za-z0-9_-]{8,}\b", "sk-***", result)
 
 
 class OpenAICompatibleClient:
@@ -26,7 +75,7 @@ class OpenAICompatibleClient:
         model: str,
         timeout: float = 45.0,
     ) -> None:
-        self.base_url = base_url.rstrip("/")
+        self.endpoint = normalize_endpoint(base_url)
         self.api_key = api_key
         self.model = model
         self.timeout = timeout
@@ -50,9 +99,13 @@ class OpenAICompatibleClient:
             payload["tool_choice"] = "auto"
 
         try:
-            with httpx.Client(timeout=self.timeout) as client:
+            host = (urlsplit(self.endpoint).hostname or "").lower()
+            with httpx.Client(
+                timeout=self.timeout,
+                trust_env=host not in _LOOPBACK_HOSTS,
+            ) as client:
                 response = client.post(
-                    f"{self.base_url}/chat/completions",
+                    self.endpoint,
                     headers={
                         "Authorization": f"Bearer {self.api_key}",
                         "Content-Type": "application/json",
@@ -62,12 +115,13 @@ class OpenAICompatibleClient:
                 response.raise_for_status()
                 data = response.json()
         except httpx.HTTPStatusError as exc:
-            detail = exc.response.text[:500]
+            detail = redact_sensitive(exc.response.text[:500], self.api_key)
             raise LLMRequestError(
                 f"LLM provider returned HTTP {exc.response.status_code}: {detail}"
             ) from exc
         except (httpx.HTTPError, ValueError) as exc:
-            raise LLMRequestError(f"LLM request failed: {exc}") from exc
+            detail = redact_sensitive(str(exc), self.api_key)
+            raise LLMRequestError(f"LLM request failed: {detail}") from exc
 
         try:
             raw_message = data["choices"][0]["message"]
