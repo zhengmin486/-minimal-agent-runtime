@@ -48,7 +48,99 @@ def test_redaction_hides_configured_and_common_api_keys():
     assert "***" in text
 
 
-def test_malformed_arguments_are_not_accepted_by_adapter_contract():
-    # Invalid argument payloads are covered by the response parser at runtime;
-    # the ToolRegistry independently validates the decoded argument object.
-    assert normalize_endpoint("https://example.invalid/v1")
+class FakeResponse:
+    def __init__(self, payload):
+        self.payload = payload
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        return self.payload
+
+
+class FakeHTTPClient:
+    def __init__(self, payload):
+        self.payload = payload
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, traceback):
+        return False
+
+    def post(self, *args, **kwargs):
+        return FakeResponse(self.payload)
+
+
+def test_adapter_parses_model_requested_tool_call(monkeypatch):
+    payload = {
+        "choices": [
+            {
+                "message": {
+                    "content": None,
+                    "tool_calls": [
+                        {
+                            "id": "call-1",
+                            "type": "function",
+                            "function": {
+                                "name": "calculator",
+                                "arguments": '{"expression": "1 + 1"}',
+                            },
+                        }
+                    ],
+                }
+            }
+        ]
+    }
+    monkeypatch.setattr(
+        "app.llm.openai_compatible.httpx.Client",
+        lambda **kwargs: FakeHTTPClient(payload),
+    )
+    client = OpenAICompatibleClient(
+        base_url="https://example.invalid/v1",
+        api_key="test-key",
+        model="test-model",
+    )
+
+    turn = client.complete(messages=[], tools=[])
+
+    assert turn.tool_calls[0].id == "call-1"
+    assert turn.tool_calls[0].name == "calculator"
+    assert turn.tool_calls[0].arguments == {"expression": "1 + 1"}
+
+
+def test_adapter_rejects_non_object_tool_arguments(monkeypatch):
+    payload = {
+        "choices": [
+            {
+                "message": {
+                    "content": None,
+                    "tool_calls": [
+                        {
+                            "id": "call-1",
+                            "type": "function",
+                            "function": {
+                                "name": "calculator",
+                                "arguments": '["not", "an", "object"]',
+                            },
+                        }
+                    ],
+                }
+            }
+        ]
+    }
+    monkeypatch.setattr(
+        "app.llm.openai_compatible.httpx.Client",
+        lambda **kwargs: FakeHTTPClient(payload),
+    )
+    client = OpenAICompatibleClient(
+        base_url="https://example.invalid/v1",
+        api_key="test-key",
+        model="test-model",
+    )
+
+    from app.llm.openai_compatible import LLMRequestError
+
+    with pytest.raises(LLMRequestError, match="tool arguments"):
+        client.complete(messages=[], tools=[])
