@@ -83,10 +83,10 @@ app/
     openai_compatible.py     Chat-completions adapter and response parsing
   tools/
     registry.py              ToolDefinition, ToolRegistry, validation, timeout
-    builtin.py               calculator, search, todo, remember
+    builtin.py               calculator, search, todo, remember, fs_read, fs_write
   observability/trace.py     TraceSink, LoggingTrace, SQLiteTraceStore
 docs/
-  assignment-and-job-description.md
+  architecture-async-and-idempotency.md   Part 2 architecture design (idempotent retries and async execution)
   ai-prompts.md              AI prompts used while developing
   issues-and-solutions.md    Problems met and how they were resolved
 tests/                       Pytest suite with a scripted fake LLM
