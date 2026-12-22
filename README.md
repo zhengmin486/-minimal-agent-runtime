@@ -70,3 +70,14 @@ pytest
 ```
 
 See the source and tests for the executable behavior. The README will be updated as the implementation and design decisions become final.
+
+
+## Relationship to Agent Command Center (ACC)
+
+This runtime reuses selected, portable implementation patterns from the author's ACC standalone Agent runtime, while keeping the new project independent from ACC's application kernel.
+
+- The provider URL validation and credential-redaction boundaries in `app/llm/openai_compatible.py` are extracted and adapted from ACC's `_normalize_endpoint` and `_redact` helpers.
+- The tool registry and execution loop are exposed through new interfaces so they can be tested without ACC's database or CLI.
+- ACC-specific database tables, CLI commands, approval flows, workspace tools, and privileged coordination operations are intentionally not imported.
+
+This is selective code reuse, not a claim that the ACC runtime was copied wholesale. Further porting should happen only when a component can be separated from ACC-specific dependencies and covered by tests.
