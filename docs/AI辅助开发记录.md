@@ -1,162 +1,194 @@
-# 开发过程中使用的 AI Prompt 记录
+# AI 辅助开发与工程决策记录
 
-本次笔试使用 AI 编程工具辅助完成，但核心设计决策、接口边界和最终代码都经过人工审阅与测试验证。下面按阶段记录实际使用的 Prompt（做了归纳整理，保留约束条件）以及人工处理的部分。
+## 一、这次开发中，我怎样使用 AI
 
----
+这次笔试不是把需求交给 AI、等待它生成一个项目。我把 AI 当作参与需求分析、方案比较、代码实现和问题排查的协作工具，但没有把最终技术判断交出去。
 
-## 阶段 0：读题与现状盘点
+我的基本做法是：先明确题目要求和现有代码边界，再把工作拆成有输入、有约束、有验收条件的小问题；让 AI 提供分析或实现建议后，我再结合项目结构、运行环境和测试结果决定是否采用。对于涉及状态一致性、安全边界和副作用的设计，我会特别关注失败路径，而不只看正常流程能不能跑通。
 
-**Prompt（指令）**
+本记录中的 Prompt 是根据开发时的任务指令归纳整理的代表性示例，不是逐字聊天记录；案例中的实现和测试结果以仓库代码及测试为准。
 
-> 工作区放 E 盘，克隆仓库后先看题目，不要动代码。读完 README、题目文档和现有源码，输出：① 题目要求拆解；② 仓库现状与题目要求的逐项差距；③ 下一步可选项。
+## 二、协作方式：让 AI 参与推理，让工程结果接受验证
 
-**产出**
+我主要把 AI 用在四类工作上：
 
-- 仓库克隆到本地工作区。
-- 按「Agent Loop / 工具系统 / Session / Context / 异常与 Trace / 测试 / 提交物 / 安全」整理题目要求。
-- 对照源码列出 9 项缺口（Memory 空壳、Context 无压缩、reasoning 未处理、最大轮次直接 raise、trace 不落库、todo 全局状态等）。
+1. **需求拆解与现状分析**：把题目要求拆成模块和验收点，再对照现有仓库识别缺口，避免一开始就盲目重写。
+2. **方案比较与技术调研**：围绕具体问题比较不同做法，阅读成熟项目的局部实现，提取思路而不是直接引入整套框架。
+3. **模块实现与问题定位**：按模块给出接口、约束和边界条件，让 AI 协助实现；出现测试失败时，再根据报错、调用链和测试替身逐步定位。
+4. **文档与一致性核对**：让 AI 协助整理说明，再回到代码核对接口、默认值、状态变化和已知限制，避免文档描述超出实际实现。
 
-**人工确认**
+我会尽量把指令写成可以验收的工程任务，而不是只说“帮我实现 Memory”或“优化 Runtime”。例如，Memory 的要求不仅是“能存能取”，还包括按 user_id 隔离、中文检索策略、无关内容不召回、同分排序规则，以及不额外引入向量数据库依赖。
 
-- 确认题目重点：代码要克制、可解释，不追求堆功能。
+## 三、代表性 Prompt 与人工决策
 
----
+以下是开发过程中使用过的任务方向的归纳示例，保留了关键约束，便于说明协作方法。
 
-## 阶段 1：参考开源项目调研
+### 1. 先盘点，再决定是否重写
 
-**Prompt（指令）**
+**代表性 Prompt（归纳）**
 
-> 找 GitHub 上可参考的开源项目：既要找同类型「从零实现 Agent Runtime」的项目，也要找成熟框架里可以拆文件看的具体实现。按参考价值分档，说明每个项目对应本题哪个模块、借什么、为什么不能直接引入。
+> 先阅读题目、README 和现有源码，不要直接修改代码。按 Agent Loop、工具系统、Session、Context、Memory、异常与 Trace、测试和安全边界拆解要求；逐项对照当前实现，列出缺口、风险和可选改造方案。最后比较保留骨架重写、从零重写和最小修补的成本与影响。
 
-**产出**
+**AI 参与的工作**
 
-- 同类项目：`BIGUOX/MiniAgent-Runtime`（ContextManager 压缩思路、问题记录写法）、`flapBird/MiniAgent`。
-- 框架局部实现：`huggingface/smolagents`（agents.py / memory.py / monitoring.py / tool_validation.py）、`openai/openai-agents-python`（run.py、memory/session.py、tracing、retry）、`QwenLM/Qwen-Agent`（FnCallAgent、BaseTool、reasoning_content）、`agentscope-ai/agentscope`（compaction、offload、middleware）。
-- Memory 参考：`anthropics/claude-cookbooks` 的 memory_cookbook、`mem0ai/mem0`、`letta-ai/letta`。
-- 工具/教学参考：`asg017/sqlite-vec`、`openai/openai-cookbook`、`pguso/ai-agents-from-scratch`、`AptatoX/agent-from-scratch`。
+协助梳理题目要求、代码现状和模块缺口，并比较不同改造路线。
 
-**人工确认**
+**我的判断**
 
-- 所有框架只读源码、不引入依赖，避免违反「不得使用框架代替核心主流程」。
-- 最终只借鉴设计思路（如 turn 分组裁剪、规则摘要、memory 块位置），代码全部按本项目接口重写。
+我选择保留现有目录分层和可复用的基础设施，但不把“保留骨架”理解成只能做最小改动。原有分层与题目考察点基本对应，URL 校验、密钥脱敏、CI 和测试基线也有复用价值；真正的问题在于部分模块只有接口或基础实现。因此采取按模块重写和扩展的方式，而不是推翻整个仓库，也不是在旧逻辑上不断打补丁。
 
----
+这一步的价值在于先控制改造范围，再投入实现。对笔试项目来说，代码量不是目标，能够解释每个模块为什么存在、边界在哪里更重要。
 
-## 阶段 2：方案决策
+### 2. 参考成熟项目，但不把框架搬进来
 
-**Prompt（指令）**
+**代表性 Prompt（归纳）**
 
-> 判断是否需要推翻现有骨架，给出方案对比：保留并重写、彻底推翻、最小修补。说明每个模块的处置和理由。
+> 调研从零实现 Agent Runtime 和成熟 Agent 框架的相关源码。不要只给项目名称，要定位到 Context、Memory、Tool Validation、Tracing、Retry 等具体实现，说明哪些设计值得借鉴、对应本项目哪个问题，以及直接引入会带来什么依赖或复杂度。
 
-**产出**
+**AI 参与的工作**
 
-- 方案 A（推荐并采纳）：保留目录分层与 ACC 复用边界，重写/扩展 10 个模块。
-- 方案 B：从零重写（丢掉 ACC 复用素材与测试基线）。
-- 方案 C：只补缺口（会留下两套不一致逻辑）。
+协助寻找和梳理 smolagents、OpenAI Agents SDK、Qwen-Agent、AgentScope 等项目中的局部设计，也整理了 Memory、Context 和工具校验相关参考资料。
 
-**人工决策**
+**我的判断**
 
-- 选择方案 A，并要求「不要最小改动观念，接口先定、模块逐个重写」。
+这些项目只作为设计参考，没有用 LangGraph、OpenHands、OpenClaw 等框架代替本项目的核心执行流程。比如借鉴 turn 分组和上下文压缩思路，不等于照搬它们的 Context 管理器；参考工具参数校验，也不意味着为了一个最小 Runtime 引入完整 JSON Schema 依赖。
 
----
+我更关注“这个机制解决了什么问题”和“放进当前项目后是否值得承担它的复杂度”，而不是项目是否足够知名或功能是否足够多。
 
-## 阶段 3：分模块实现
+## 四、典型问题：从工程问题到实现决策
 
-按「基础层 → 存储 → Memory → 工具 → Context → LLM 适配器 → Runtime → API」顺序逐个模块给出约束后实现。
+### 案例一：Context 管理不能只按消息条数裁剪
 
-### 3.1 数据模型与配置
+**问题背景**
 
-> 扩展 `ToolCall`（`argument_error`、`raw_arguments`）、`AssistantTurn`（`reasoning`），新增 `RunResult(reply, stop_reason, tool_rounds, trace_id)`。配置增加 `MAX_CONTEXT_TOKENS`、`MEMORY_TOP_K`、`LLM_MAX_RETRIES`、`LLM_TIMEOUT`，并对非法值抛 `ValueError`。
+最初的 ContextBuilder 只保留最近若干条消息。随着工具调用和长对话增加，这种方式会带来两个问题：一是消息条数相同不代表 token 占用相同；二是按消息条数截断，可能把 assistant 的 tool_calls 和对应 tool 结果拆开，破坏一次工具交互的完整性。
 
-### 3.2 Trace
+**AI 协助的方向**
 
-> 保留 `TraceSink` 协议、`LoggingTrace`、`NullTrace`，新增 `SQLiteTraceStore`（`trace_id`/`session_id` 单独成列，其余字段存 JSON payload）和 `CompositeTrace`。提供按 session/trace 过滤的查询方法。
+我把问题拆成 turn 分组、消息与 token 双预算、旧对话压缩、工具结果截断、Memory 放置和 reasoning 处理等子问题，让 AI 分析实现边界和测试场景，而不是直接要求生成一个“上下文压缩模块”。
 
-### 3.3 Session 存储
+**最终采用的设计**
 
-> 在 `sessions` 表增加 `user_id`、`updated_at`；`append_message` 返回消息行 id 并更新 `updated_at`；新增 `list_sessions`、`delete_session`、`delete_messages_from`；旧库缺列时用 `PRAGMA table_info` + `ALTER TABLE` 迁移。
+- 以 user 消息为边界组织 turn，保证一轮中的 assistant tool_calls 与 tool 结果一起处理。
+- 同时使用消息数和估算 token 数作为预算。
+- 从最近的 turn 开始保留，最新 turn 即使超过软预算也优先完整保留。
+- 更早的 turn 用确定性规则生成摘要；过长的工具结果单独截断并标记。
+- Memory 作为独立 system block 放在系统提示之后；reasoning 保留在本地历史中，但发送给模型前剥离。
 
-### 3.4 Memory
+**人工判断与验证**
 
-> 实现 `SQLiteMemoryStore`：按 `user_id` 隔离；检索不引入向量库，用词重叠打分（英文按词、中文按 bigram），无重叠不返回、同分按新近度；`save` 拒绝空内容。保留 `EmptyMemoryStore` 占位。
+我没有直接采用额外调用 LLM 生成摘要的方案。当前项目规模下，规则摘要更容易复现、没有额外模型费用，也更容易写确定性测试。开发中还发现摘要预算很小时，header 可能占掉大部分空间，导致一条摘要都放不下；随后调整为在没有保留任何行时截断首条摘要，并补充长度上限测试。
 
-### 3.5 工具系统
+**体现的工程判断**
 
-> `ToolRegistry` 实现递归 JSON Schema 子集校验（type/enum/minimum/maximum/minLength/maxLength/required/properties/additionalProperties/items/minItems/maxItems），异常分层（`ToolError` → `ToolNotFoundError` / `ToolArgumentError` / `ToolTimeoutError` / `ToolExecutionError`），支持 `needs_context` 注入 `ToolContext` 和 `timeout_seconds` 超时。内置工具：calculator（AST 求值）、search（本地 mock 语料）、todo（按 session 隔离，SQLite 或内存）、remember（配置了 memory 才注册）。
+上下文管理不只是“少发一些历史消息”，还要维护对话协议完整性，并在预算、信息保留、成本和可测试性之间做取舍。
 
-### 3.6 Context
+### 案例二：Memory 检索不一定要从向量数据库开始
 
-> 重写 `ContextBuilder`：按 user turn 分组；同时受 `max_messages` 与 `max_tokens` 约束；最新 turn 必须完整保留；更早的 turn 生成规则摘要（每条一行：User/Assistant/Tools）；超长 tool 结果截断并标记；memory 以 `<memory>` 块作为 system 消息插在系统提示之后；剥离 `reasoning` 字段；返回 `BuiltContext(messages, stats)`。
+**问题背景**
 
-### 3.7 LLM 适配器
+原有 memory 模块只有 Protocol 和 EmptyMemoryStore，没有实际持久化和召回能力。直接引入向量数据库看起来更完整，但会增加依赖、部署和调试成本；同时项目需要考虑中文检索，SQLite 默认分词能力并不能直接满足需求。
 
-> 解析 `reasoning_content`/`reasoning`；`content` 支持字符串或分块列表；工具参数 JSON 解析失败或非对象时不抛异常，写入 `ToolCall.argument_error` 并保留原始字符串；`choices` 缺失、`tool_calls` 非列表才抛 `LLMRequestError`；对 408/409/429/5xx 和传输错误做指数退避重试，401 等不重试；错误信息继续脱敏。
+**AI 协助的方向**
 
-### 3.8 Runtime
+围绕存储隔离、检索算法、中文文本处理和后续可替换性，让 AI 比较轻量词法检索与向量检索的适用条件，并把方案落实到当前项目的接口约束。
 
-> 返回 `RunResult`；最大轮次时优雅收尾（`tools=[]` 再问一次模型，失败则用固定文案，`stop_reason="max_tool_rounds"`）；任意异常回滚本轮已写入的消息；工具错误转成 tool 消息继续循环；`argument_error` 不执行工具；每轮发射 trace 事件。
+**最终采用的设计**
 
-### 3.9 API
+实现 SQLiteMemoryStore，以 user_id 隔离记忆；英文按词切分，中文使用二元组（bigram）参与词重叠打分；没有重叠的内容不召回，同分时按新近度排序。MemoryStore Protocol 保留为存储边界，后续需要时可以替换为向量检索实现。
 
-> 新增 session 列表/删除、trace 查询、memory 查询/写入端点；ChatResponse 返回 `stop_reason`/`tool_rounds`/`trace_id`；LLM 配置错误 503、请求错误 502、session 不存在 404。
+**人工判断与验证**
 
-### 3.10 测试
+这里没有把“向量检索更先进”当成默认答案。当前数据规模和题目目标下，轻量检索已经能验证完整的写入、隔离、召回和注入链路。测试覆盖中文 bigram、无关内容过滤、用户隔离、数量限制，以及通过 remember 工具写入后在后续 turn 召回。
 
-> 按题目要求重写全部测试并新增 trace 测试：覆盖普通问答、单次/多轮/并行工具调用、参数校验与错误、坏 JSON 参数、最大轮次与兜底、LLM 失败回滚、session 隔离/恢复/回滚、context 裁剪/压缩/截断/memory 块/reasoning 剥离、memory 检索、adapter 解析与重试、API 全链路。
+**体现的工程判断**
 
-**人工审查**
+技术选型要结合数据规模、语言特点、部署成本和可替换性。先把接口与行为做扎实，比为了技术名词提前引入重型基础设施更合适。
 
-- 逐文件检查错误消息措辞、边界条件（空历史、超预算最新 turn、单行摘要超预算、重试次数与最后一次不 sleep）。
-- 测试失败时逐条定位原因，判断是代码问题还是测试替身问题（见 issues 文档第 11、12 条）。
+### 案例三：审批挂起与恢复，重点不只是“加一个确认按钮”
 
----
+**问题背景**
 
-## 阶段 4：验证
+文件写入属于有副作用的工具，不能让模型生成参数后就直接执行。项目还需要在人工审批期间释放 HTTP 请求，并在审批完成后从原来的执行位置继续，而不是重新跑完整个 Agent Loop。
 
-**命令**
+**AI 协助的方向**
 
-```bash
-.venv/Scripts/python.exe -m pytest -q
-```
+我先让 AI 盘点个人 ACC 项目中可迁移的审批机制，再比较审批挂起、Session handoff 和运行态记忆等方向。确定范围后，再围绕审批状态机、动作绑定、Session 挂起数据、Runtime resume 和 API 流程分模块实现。
 
-**结果**：83 个用例全部通过（仅剩第三方 Starlette 的弃用警告）。
+**最终采用的设计**
 
----
+- 对需要审批的工具调用生成动作指纹，将工具名和规范化参数一起绑定到审批记录。
+- 审批决策和消费都通过条件 UPDATE（CAS）限制为一次成功。
+- Session 的 pending_state 保存 trace_id、轮次、工具轮数、原始用户输入、审批 ID 和剩余工具调用。
+- 审批期间拒绝同一 Session 的新消息；审批通过后校验指纹，再从挂起位置继续。
+- 对拒绝的工具调用也写入对应 tool 结果，保持模型工具调用协议完整。
 
-## 阶段 5：文档
+**人工判断与验证**
 
-> 按题目提交物清单重写 README：运行方式、模块职责、Agent Loop 与 Tool Calling、Session 存储恢复、Memory 召回时机与位置、Context 管理与压缩（含消息类型保留/裁剪表）、Trace、异常处理表、测试覆盖、ACC 复用声明、已知限制。另写 AI Prompt 记录与问题解决记录。
+这部分不是把 ACC 整体搬进来，而是只迁移动作指纹、CAS、TTL、挂起恢复和工作区围栏等可独立使用的机制，没有引入多 Agent 调度、桌面授权桥等与本题无关的系统。
 
-**人工审查**
+测试重点也不只在“审批通过能写文件”，还覆盖未审批就 resume、重复消费、审批过期、指纹篡改、挂起时发送新消息，以及同一轮多个审批调用连续挂起等边界。
 
-- 核对 README 中每条描述与代码行为一致（事件名、默认值、表结构、接口路径）。
-- 确认没有提交任何真实 API Key；`.env`、`data/`、`.venv/` 均在 `.gitignore` 中。
+**体现的工程判断**
 
----
+人工审批不是 UI 层的一个开关，而是执行状态机的一部分。审批必须绑定具体动作，恢复时必须验证状态和参数，才能避免批准一个操作却执行另一个操作。
 
-## 阶段 6：参考 ACC 增加特色（审批挂起 + 工作区围栏）
+### 案例四：发现崩溃窗口后，选择拒绝自动重放
 
-**Prompt（指令）**
+**问题背景**
 
-> 参考 ACC 项目（Agent Command Center）给这个 minimal runtime 加一个可独立移植、又能落到题目考察点上的特色。先盘点 ACC 里适合移植的机制，给方案对比，说明借什么、去掉什么、为什么。
+在检查审批恢复流程时，我注意到 resume() 先消费审批，再执行工具并保存 tool message。这些步骤通过不同的 SQLite store 操作，并不处于同一个事务中。如果进程恰好在审批消费成功后、工具结果保存前崩溃，Session 仍然保留 pending_state，但审批已经是 consumed。
 
-**产出（方案对比后选 A）**
+**AI 协助的方向**
 
-- 候选：A 审批挂起/恢复 + 工作区围栏文件工具；B 只加 Session 交接包（handoff）；C 两者都做；D 运行态轻记忆（RUNTIME.md）。
-- 采纳 A：ACC 的「动作指纹审批、一次性消费、CAS、`waiting_approval` 挂起后 `resume`、工作区围栏」精简后移植；不引入移动审批桥、桌面任务授权、多 Agent 调度、只读观察层。
+让 AI 沿着 resume 的实际执行顺序分析崩溃点，区分“工具确定没有执行”“工具可能已经执行”和“结果已经持久化”几种情况，并比较自动重放、事务统一和人工恢复等方案。
 
-**分模块实现 Prompt**
+**最终采用的处理**
 
-> - `app/agent/approvals.py`：`approvals` 表、动作指纹 `sha256(tool_name + "\n" + canonical_json(arguments))`、`pending → approved/rejected → consumed`、决策与消费都用条件 UPDATE（CAS）、TTL。
-> - `session_store`：`sessions` 增加 `pending_state` JSON 列（含 `trace_id`、`round_index`、`tool_rounds`、`user_text`、`approval_id`、`remaining_calls`），提供 `set_pending_state`。
-> - `tools/builtin.py`：`Workspace.resolve` 围栏（拒绝绝对路径、`../`、symlink 逃逸）；`fs_read`、`fs_write`（`requires_approval=True`）。
-> - `runtime.py`：遇到需审批调用先执行前面的低风险调用，再创建审批单并挂起返回 `stop_reason="waiting_approval"`；`resume` 校验指纹与状态、CAS 消费、执行或写入拒绝结果、继续剩余调用与 loop；同轮多个需审批调用逐个挂起；挂起期间拒绝新消息；沿用同一 `trace_id`。
-> - `main.py`：`/approvals/{id}/decision`、`/sessions/{id}/resume`、`/sessions/{id}/approvals`，409/404 映射，`ChatResponse.approval_id`。
-> - 测试：审批状态机与 CAS、工作区围栏、挂起/恢复全流程（含拒绝、指纹篡改、多调用连续挂起）、API 全链路。
+当前实现遇到已消费审批时返回 409，不自动重新执行工具。这样会留下需要人工检查的恢复缺口，但避免在无法判断上次副作用是否发生时，再次执行文件写入等操作。
 
-**人工审查**
+后续更完整的方案是增加工具执行账本：执行前记录 intent，执行后保存结果；恢复时先查询执行记录，已有成功结果就复用，只有 intent 则根据工具性质和下游能力判断是否能重试。审批消费、工具执行和结果持久化之间仍需要明确事务或恢复协议，不能只靠一个 CAS 就声称实现了端到端幂等。
 
-- 重点检查状态机边界：未决策 resume、已消费 resume、过期、指纹不匹配、挂起期间发新消息。
-- 确认拒绝路径也写入 tool 消息（OpenAI 协议要求每个 `tool_call` 必须有响应），否则下一轮请求不合法。
-- 确认 README 的 ACC 复用声明同步更新，不再写「不引入 approval flows」。
+**人工判断与验证**
 
+我没有把这个问题包装成“已经实现完整崩溃恢复”。当前行为和限制已经写入 README Known limitations，并通过审批状态机测试验证重复 resume 不会再次消费。这个案例也成为第四题中讨论 Agent 幂等与未知执行结果的实际依据。
+
+**体现的工程判断**
+
+可靠性设计必须正视无法原子化的边界。对于可能产生副作用的操作，宁可明确失败并要求人工介入，也不应该为了看起来自动化而盲目重放。
+
+### 案例五：测试失败不一定是业务代码的问题
+
+**问题背景**
+
+在验证模型客户端重试时，Fake HTTP Client 每次重试都会重新构造，但测试替身在构造时复制了响应列表，导致每次实例都从第一条失败响应开始读取。测试表现为“重试后仍然失败”，最初看起来像是重试逻辑没有生效。
+
+**处理过程**
+
+排查后确认问题出在测试替身的状态管理，而不是生产代码的重试循环。随后让每次 Fake Client 共享同一份 responses 和 calls 列表，保证多次请求读取的是同一条响应序列，也能统一记录调用次数。
+
+**验证结果与判断**
+
+修复后，重试后成功、达到重试上限、传输错误重试等用例均能按预期验证。这个问题提醒我：测试本身也有状态和生命周期，不能看到测试失败就直接修改业务代码迎合测试。
+
+## 五、验证方式与当前边界
+
+项目使用确定性的 Fake LLM 和测试替身进行自动化验证，不依赖真实 LLM API Key。开发记录对应的测试结果为：pytest 共 83 个用例通过。测试覆盖 Agent Loop、工具调用、Session、Memory、Context、模型适配器、重试、Trace、审批状态机和工作区路径围栏。
+
+同时，测试通过不等于所有生产级可靠性问题都已经解决。当前项目仍有明确限制：
+
+- 工具超时通过 daemon thread + join(timeout) 停止等待，不能强制终止已经运行的 Python 线程。
+- 工具执行账本和请求级 Idempotency-Key 尚未实现。
+- 审批消费与工具结果写入之间存在崩溃窗口，当前选择拒绝自动重放。
+- Context token 数是估算值；Memory 使用词法检索，不是 embedding 检索。
+- SQLite 的连接和并发处理适合当前单进程练习项目，不代表已经具备多实例高并发能力。
+
+我认为把这些边界写清楚，比把项目描述成“已经具备完整生产级能力”更有价值。工程能力不仅体现在实现了哪些功能，也体现在知道系统在哪些条件下还不能保证正确。
+
+## 六、总结：AI 提高效率，工程判断仍由开发者负责
+
+这次开发中，AI 的价值主要体现在加快资料梳理、方案比较、模块实现和问题定位；真正决定项目质量的，仍然是需求边界、接口设计、失败路径、测试验证和技术取舍。
+
+我的协作方式可以概括为：**先把问题定义清楚，再让 AI 提供候选方案；把方案落到代码后，用测试和实际行为验证；对于无法证明安全的自动化路径，明确保留限制，而不是假设它一定成功。**
+
+这也是我对 AI 辅助工程开发的理解：AI 可以扩大一个人的分析和实现能力，但工程责任不能外包。最终交付的代码、文档和技术决策，必须能够由开发者自己解释、验证并承担结果。
