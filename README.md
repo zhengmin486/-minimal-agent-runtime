@@ -1,8 +1,8 @@
-# Minimal Agent Runtime
+# Minimal Agent Runtime（最小化 Agent 运行时）
 
-A small Agent Runtime implemented without an Agent orchestration framework.
+一个不依赖 Agent 编排框架实现的轻量级 Agent 运行时。
 
-Tool selection is delegated to an LLM; the loop, tool registry, session persistence, context policy, long-term memory and tracing are owned by this application. LangGraph, OpenHands, OpenClaw, PI and similar frameworks are not used.
+工具选择由大语言模型（LLM）决定；Agent Loop、工具注册、Session 持久化、上下文策略、长期记忆和 Trace 均由本项目自行实现，不使用 LangGraph、OpenHands、OpenClaw、PI 等框架替代核心执行流程。
 
 ## 提交材料（HR 可直接查看）
 
@@ -11,245 +11,245 @@ Tool selection is delegated to an LLM; the loop, tool registry, session persiste
 - [项目问题与解决方案](docs/项目问题与解决方案.md)：开发过程中遇到的问题、处理方式及验证结果。
 - [AI Prompt 与问题解决记录](docs/AI Prompt 与问题解决记录.md)：代表性 Prompt、协作分工、方案取舍、问题解决过程及人工验证。
 
-## Scope
+## 项目范围与功能
 
-- Agent loop: user message -> model response -> tool execution -> model follow-up -> final answer.
-- Tool registry with JSON Schema definitions, recursive argument validation, per-session context and optional timeouts.
-- Workspace-fenced file tools (`fs_read`, `fs_write`) and a human-in-the-loop approval flow adapted from ACC: an approval-gated call pauses the turn (`waiting_approval`), the approval is bound to the action fingerprint, decided once (CAS), consumed once (CAS), then `resume` continues the same turn.
-- Independent, resumable sessions backed by SQLite, with a `user_id` dimension.
-- Context construction with message/token budgets, rule-based compression of older turns and truncation of oversized tool results.
-- Long-term memory isolated per user, retrieved before every model call and injected as a delimited system block.
-- OpenAI-compatible chat-completions adapter with URL safety checks, credential redaction, retries and tolerant tool-call parsing.
-- Persisted tool-call trace with a query endpoint.
-- Tests using a deterministic mock LLM; no API key is required to run the test suite.
+- Agent Loop：接收用户消息 → 模型响应 → 执行工具 → 模型根据工具结果继续处理 → 返回最终回答。
+- 工具注册中心：提供 JSON Schema 定义、递归参数校验、Session 级上下文和可选超时控制。
+- 带工作区路径围栏的文件工具（`fs_read`、`fs_write`），以及参考 ACC 设计改造的人工审批流程：需要审批的工具调用会挂起当前轮次（`waiting_approval`），审批与动作指纹绑定，通过 CAS 保证只能决定一次、消费一次，随后由 `resume` 接续原轮次。
+- 基于 SQLite 的独立 Session，支持持久化与继续对话，并按 `user_id` 区分用户。
+- 上下文构建：同时限制消息数量和 Token 预算，对较早轮次进行规则摘要，并截断过长的工具结果。
+- 按用户隔离的长期记忆：每次进入 Agent Loop 时、首次调用模型前检索，并以带边界标记的 System 消息块注入上下文。
+- 兼容 OpenAI Chat Completions 协议的模型适配器，包含 URL 安全检查、凭据脱敏、请求重试和宽容的工具调用解析。
+- 持久化工具调用 Trace，并提供查询接口。
+- 使用确定性 Mock LLM 编写测试，运行测试套件不需要 API Key。
 
-## Quick start
+## 快速开始
 
-Requires Python 3.11 or later.
+需要 Python 3.11 或更高版本。
 
 ```bash
 python -m venv .venv
-# Windows PowerShell: .venv\Scripts\Activate.ps1
-# macOS / Linux: source .venv/bin/activate
+# Windows PowerShell：.venv\Scripts\Activate.ps1
+# macOS / Linux：source .venv/bin/activate
 pip install -e ".[dev]"
-cp .env.example .env   # then fill in LLM_API_KEY / LLM_MODEL / LLM_BASE_URL
+cp .env.example .env   # 然后填写 LLM_API_KEY / LLM_MODEL / LLM_BASE_URL
 uvicorn app.main:app --reload
 ```
 
-The API listens on http://127.0.0.1:8000 by default. Interactive API docs are at `/docs`.
+API 默认监听 `http://127.0.0.1:8000`，交互式接口文档位于 `/docs`。
 
-## Configuration
+## 配置项
 
-| Variable | Default | Purpose |
+| 配置项 | 默认值 | 说明 |
 |---|---|---|
-| `LLM_BASE_URL` | `https://api.openai.com/v1` | OpenAI-compatible base URL. Plain HTTP is only allowed for loopback hosts. |
-| `LLM_API_KEY` | empty | API key. Never commit a real key; `.env` is git-ignored. |
-| `LLM_MODEL` | `gpt-4o-mini` | Model identifier. |
-| `DATABASE_PATH` | `data/agent.db` | SQLite file for sessions, messages, memories, todos and trace events. |
-| `MAX_TOOL_ROUNDS` | `5` | Maximum tool-call rounds per user message. |
-| `MAX_CONTEXT_MESSAGES` | `20` | Maximum history messages sent to the model. |
-| `MAX_CONTEXT_TOKENS` | `3000` | Approximate token budget for the whole prompt. |
-| `MEMORY_TOP_K` | `3` | Number of memory items retrieved per turn. |
-| `LLM_MAX_RETRIES` | `2` | Retries for retryable provider errors (408/409/429/5xx, transport errors). |
-| `LLM_TIMEOUT` | `45` | Per-request timeout in seconds. |
-| `WORKSPACE_ROOT` | `data/workspace` | Root directory for `fs_read` / `fs_write`; tool paths cannot escape it. |
-| `APPROVAL_TTL_SECONDS` | `600` | How long a pending approval stays decidable and consumable. |
+| `LLM_BASE_URL` | `https://api.openai.com/v1` | 兼容 OpenAI 协议的 API 基础地址。仅允许回环地址使用普通 HTTP。 |
+| `LLM_API_KEY` | empty | API 密钥。不要提交真实密钥；`.env` 已加入 Git 忽略规则。 |
+| `LLM_MODEL` | `gpt-4o-mini` | 模型标识。 |
+| `DATABASE_PATH` | `data/agent.db` | 用于保存 Session、消息、记忆、待办事项和 Trace 事件的 SQLite 文件。 |
+| `MAX_TOOL_ROUNDS` | `5` | 每条用户消息允许的最大工具调用轮数。 |
+| `MAX_CONTEXT_MESSAGES` | `20` | 发送给模型的最大历史消息数。 |
+| `MAX_CONTEXT_TOKENS` | `3000` | 整个 Prompt 的近似 Token 预算。 |
+| `MEMORY_TOP_K` | `3` | 每轮最多召回的记忆条数。 |
+| `LLM_MAX_RETRIES` | `2` | 遇到可重试的模型服务错误时的重试次数（408/409/429/5xx、传输错误）。 |
+| `LLM_TIMEOUT` | `45` | 单次模型请求超时时间（秒）。 |
+| `WORKSPACE_ROOT` | `data/workspace` | `fs_read` / `fs_write` 的工作区根目录；工具路径不能越过该目录。 |
+| `APPROVAL_TTL_SECONDS` | `600` | 审批保持可决定、可消费状态的有效时间。 |
 
-## API
+## API 接口
 
-| Method | Path | Description |
+| 方法 | 路径 | 说明 |
 |---|---|---|
-| `GET` | `/health` | Process health check. |
-| `POST` | `/sessions` | Create a session. Optional body: `{"user_id": "alice"}`. |
-| `GET` | `/sessions` | List sessions; optional `?user_id=` filter. |
-| `GET` | `/sessions/{session_id}` | Inspect a session and its persisted messages. |
-| `DELETE` | `/sessions/{session_id}` | Delete a session and its messages. |
-| `POST` | `/sessions/{session_id}/messages` | Send `{"message": "..."}` and run the agent loop. Returns `reply`, `stop_reason`, `tool_rounds`, `trace_id`, and `approval_id` when paused. Returns 409 while the session is paused for approval. |
-| `POST` | `/sessions/{session_id}/resume` | Continue a turn paused with `stop_reason="waiting_approval"` after the approval has been decided. |
-| `GET` | `/sessions/{session_id}/approvals` | List approval records of a session (arguments, fingerprint, status, timestamps). |
-| `POST` | `/approvals/{approval_id}/decision` | Decide a pending approval: `{"approved": true, "approver": "alice"}`. One-shot; 409 if already decided or expired. |
-| `GET` | `/sessions/{session_id}/traces` | Trace events for a session; optional `?trace_id=` and `?limit=`. |
-| `GET` | `/users/{user_id}/memories` | List long-term memories of a user. |
-| `POST` | `/users/{user_id}/memories` | Store a memory manually: `{"content": "..."}`. |
+| `GET` | `/health` | 进程健康检查。 |
+| `POST` | `/sessions` | 创建 Session。请求体可选：`{"user_id": "alice"}`。 |
+| `GET` | `/sessions` | 列出 Session；可选使用 `?user_id=` 筛选。 |
+| `GET` | `/sessions/{session_id}` | 查看 Session 及其持久化消息。 |
+| `DELETE` | `/sessions/{session_id}` | 删除 Session 及其消息。 |
+| `POST` | `/sessions/{session_id}/messages` | 提交 `{"message": "..."}` 并运行 Agent Loop。返回 `reply`、`stop_reason`、`tool_rounds`、`trace_id`；挂起审批时还会返回 `approval_id`。Session 等待审批期间提交新消息会返回 409。 |
+| `POST` | `/sessions/{session_id}/resume` | 审批决定完成后，继续执行因 `stop_reason="waiting_approval"` 而挂起的轮次。 |
+| `GET` | `/sessions/{session_id}/approvals` | 列出 Session 的审批记录（参数、指纹、状态和时间戳）。 |
+| `POST` | `/approvals/{approval_id}/decision` | 决定待处理的审批：`{"approved": true, "approver": "alice"}`。审批只能决定一次；已决定或已过期时返回 409。 |
+| `GET` | `/sessions/{session_id}/traces` | 查询 Session 的 Trace 事件；可选使用 `?trace_id=` 和 `?limit=` 筛选。 |
+| `GET` | `/users/{user_id}/memories` | 列出指定用户的长期记忆。 |
+| `POST` | `/users/{user_id}/memories` | 手动保存一条记忆：`{"content": "..."}`。 |
 
-## Project layout
+## 项目结构
 
 ```
 app/
-  main.py                    FastAPI wiring and HTTP endpoints
-  core/config.py             Environment settings
+  main.py                    FastAPI 应用组装与 HTTP 接口
+  core/config.py             环境配置
   agent/
-    models.py                ToolCall, AssistantTurn, RunResult
-    runtime.py               Agent loop, tool dispatch, rollback, stop reasons
-    context.py               Turn grouping, budget, compression, memory block
-    session_store.py         SQLite sessions/messages persistence
-    memory.py                MemoryStore protocol + SQLiteMemoryStore
-    approvals.py             Approval store: action fingerprint, CAS decisions, TTL
+    models.py                工具调用、模型响应和运行结果的数据结构
+    runtime.py               Agent Loop、工具分发、回滚和停止原因
+    context.py               轮次分组、预算控制、上下文压缩和记忆块
+    session_store.py         SQLite Session 与消息持久化
+    memory.py                MemoryStore 协议与 SQLite 实现
+    approvals.py             审批存储：动作指纹、CAS 决定和有效期
   llm/
     base.py                  LLMClient protocol and error types
-    openai_compatible.py     Chat-completions adapter and response parsing
+    openai_compatible.py     Chat Completions 适配器与响应解析
   tools/
-    registry.py              ToolDefinition, ToolRegistry, validation, timeout
-    builtin.py               calculator, search, todo, remember, fs_read, fs_write
-  observability/trace.py     TraceSink, LoggingTrace, SQLiteTraceStore
+    registry.py              工具定义、注册中心、参数校验和超时控制
+    builtin.py               计算、搜索、待办、记忆读写和工作区文件工具
+  observability/trace.py     Trace 接口、日志 Trace 和 SQLite Trace 存储
 docs/
   第四题-Agent幂等与重试机制.md  笔试第四题：Agent 幂等与重试机制
   项目问题与解决方案.md          开发问题、处理方式与验证结果
   AI Prompt 与问题解决记录.md    AI Prompt 与问题解决记录及问题解决过程
-tests/                       Pytest suite with a scripted fake LLM
+tests/                       使用脚本化 Fake LLM 的 Pytest 测试集
 ```
 
-## Design
+## 设计说明
 
-### Agent Loop and tool calling
+### Agent Loop 与工具调用
 
-`AgentRuntime.run(session_id, user_text)` performs:
+`AgentRuntime.run(session_id, user_text)` 执行流程如下：
 
-1. Load the session (missing session raises `SessionNotFoundError` before any model call) and generate a `trace_id`.
-2. Persist the user message and remember its row id.
-3. Recall long-term memories for the user (`memory.retrieve`).
-4. Build the context with `ContextBuilder` (system prompt, memory block, compressed summary, recent turns).
-5. Loop for at most `MAX_TOOL_ROUNDS + 1` model calls:
-   - Call `llm.complete(messages, tools=self.tools.schemas())`.
-   - No tool calls -> persist the assistant answer and return `stop_reason="completed"`.
-   - Tool calls and the round limit is reached -> stop gracefully: emit `agent.max_tool_rounds`, ask the model for a final answer with `tools=[]` and a transient wrap-up instruction (not persisted), fall back to a fixed message if that call fails, and return `stop_reason="max_tool_rounds"`.
-   - Otherwise persist the assistant tool-call message, execute every requested tool, persist one `role="tool"` message per call and continue.
-6. If the model call raises `LLMRequestError`, the whole turn is rolled back: messages written since the user message (including assistant/tool records of earlier rounds in the same turn) are deleted with `delete_messages_from`, `agent.failed` is traced, and the error is re-raised. The API maps it to HTTP 502; the session stays consistent.
+1. 加载 Session（如果不存在，在调用模型前抛出 `SessionNotFoundError`），并生成 `trace_id`。
+2. 保存用户消息，并记录对应的数据行 ID。
+3. 根据用户身份和本轮输入召回长期记忆（`memory.retrieve`）。
+4. 使用 `ContextBuilder` 构建上下文，包括 System Prompt、记忆块、压缩摘要和最近的对话轮次。
+5. 最多进行 `MAX_TOOL_ROUNDS + 1` 次模型调用：
+   - 调用 `llm.complete(messages, tools=self.tools.schemas())`。
+   - 如果模型没有提出工具调用，则保存 Assistant 回答并返回 `stop_reason="completed"`。
+   - 如果模型提出工具调用但已达到轮数上限，则优雅收尾：发出 `agent.max_tool_rounds` 事件，使用 `tools=[]` 和一条临时收尾指令再次请求模型（该指令不持久化）；如果收尾调用失败，则返回固定兜底文案，最终以 `stop_reason="max_tool_rounds"` 结束。
+   - 否则保存 Assistant 工具调用消息，执行本轮请求的工具，为每次调用分别保存一条 `role="tool"` 消息，然后继续循环。
+6. 如果模型调用抛出 `LLMRequestError`，则回滚整轮：通过 `delete_messages_from` 删除本轮用户消息之后写入的所有消息（包括本轮前几次工具交互产生的 Assistant/Tool 记录），发出 `agent.failed` Trace，然后重新抛出异常。API 将其映射为 HTTP 502，Session 历史保持一致。
 
-Tool failures never crash the loop. Unknown tools, schema violations, handler exceptions, timeouts and malformed model JSON arguments are converted into a tool message `{"error": "..."}` so the model can see the failure and retry. A malformed argument payload is carried as `ToolCall.argument_error` by the adapter and is not executed; the raw broken string is preserved on the stored assistant message.
+工具失败不会直接终止 Agent Loop。未知工具、Schema 校验失败、处理函数异常、超时以及模型返回的 JSON 参数格式错误，都会转换为 `{"error": "..."}` 形式的 Tool Message，让模型看到失败原因并决定如何调整。参数格式错误会由适配器记录在 `ToolCall.argument_error` 中，不会执行工具；原始错误字符串仍保留在持久化的 Assistant 消息中，便于排查。
 
-Reasoning / thinking content (`reasoning_content` or `reasoning` from providers such as DeepSeek/Qwen) is parsed into `AssistantTurn.reasoning`, stored on the assistant message for inspection, and stripped by `ContextBuilder` before messages are sent back to the model.
+模型的思考字段（例如 DeepSeek/Qwen 返回的 `reasoning_content` 或 `reasoning`）会被解析到 `AssistantTurn.reasoning`，并保存在 Assistant 消息中供检查；`ContextBuilder` 会在再次发送给模型前将其剥离。
 
-### Tool registry
+### 工具注册中心
 
-`ToolRegistry` stores `ToolDefinition(name, description, parameters, handler, needs_context, timeout_seconds)`. `schemas()` exposes OpenAI-style function schemas; the model decides which tool to call.
+`ToolRegistry` 保存 `ToolDefinition(name, description, parameters, handler, needs_context, timeout_seconds)`。`schemas()` 对外提供 OpenAI 风格的函数 Schema，由模型决定调用哪个工具。
 
-`execute(name, arguments, context)` validates arguments recursively against the subset of JSON Schema used by the built-in tools: `type` (including type lists), `enum`, `minimum`/`maximum`, `minLength`/`maxLength`, `required`, `properties`, `additionalProperties`, array `items`/`minItems`/`maxItems`. Errors use a small hierarchy rooted at `ToolError`: `ToolNotFoundError`, `ToolArgumentError`, `ToolTimeoutError`, `ToolExecutionError`.
+`execute(name, arguments, context)` 会根据内置工具使用到的 JSON Schema 子集递归校验参数，支持： `type` (including type lists), `enum`, `minimum`/`maximum`, `minLength`/`maxLength`, `required`, `properties`, `additionalProperties`, array `items`/`minItems`/`maxItems`. Errors use a small hierarchy rooted at `ToolError`: `ToolNotFoundError`, `ToolArgumentError`, `ToolTimeoutError`, `ToolExecutionError`.
 
-Tools that need per-request data declare `needs_context=True` and receive a `ToolContext(session_id, user_id, memory)`. `todo` uses it to scope items to the session (SQLite-backed when a database path is configured); `remember` uses it to write long-term memory for the current user. `timeout_seconds` runs the handler in a daemon thread and returns `ToolTimeoutError` when the deadline passes (a Python thread cannot be killed; only waiting stops).
+需要请求级数据的工具声明 `needs_context=True`，并接收 `ToolContext(session_id, user_id, memory)`。 `todo` 使用该上下文将待办事项限定在当前 Session 内（配置数据库路径时由 SQLite 持久化）；`remember` 使用该上下文为当前用户写入长期记忆。 `timeout_seconds` 会在守护线程中执行处理函数，超过时限后返回 `ToolTimeoutError`（Python 线程无法被强制终止，超时只能停止等待）。
 
-Built-in tools: `calculator` (AST-based arithmetic, no `eval`), `search` (deterministic local mock corpus), `todo` (per-session list), `remember` (registered only when a memory store is configured), plus the workspace tools below.
+内置工具包括： `calculator` (AST-based arithmetic, no `eval`), `search` (deterministic local mock corpus), `todo` (per-session list), `remember` (registered only when a memory store is configured), plus the workspace tools below.
 
-### Approval-gated tools and workspace fence (adapted from ACC)
+### 需要审批的工具与工作区路径围栏（参考 ACC 改造）
 
-Two workspace tools are registered when `WORKSPACE_ROOT` is set:
+设置 `WORKSPACE_ROOT` 后会注册两个工作区文件工具：
 
-- `fs_read(path)`: reads UTF-8 text (up to 64 KB) from inside the workspace.
-- `fs_write(path, content)`: writes a UTF-8 file, creating parent directories; `requires_approval=True`.
+- `fs_read(path)`: 读取工作区内的 UTF-8 文本文件（最大 64 KB）。
+- `fs_write(path, content)`: 写入 UTF-8 文件，必要时创建父目录；该工具设置 `requires_approval=True`，必须经过人工审批。
 
-Both go through `Workspace.resolve`: absolute paths are rejected, the path is resolved (following symlinks) and rejected unless the final target stays inside the root, so neither `../` nor a symlink can escape.
+两个工具都会经过 `Workspace.resolve`：拒绝绝对路径，解析路径时跟随符号链接，并检查最终目标仍位于工作区根目录内，因此无法通过 `../` 或符号链接逃逸。
 
-`fs_write` is never executed directly. The flow mirrors ACC's action-fingerprint approval, trimmed to the single-agent case:
+`fs_write` 不会被直接执行。审批流程参考 ACC 的动作指纹审批机制，并简化为单 Agent 场景：
 
-1. `run()` reaches an approval-gated call. Low-risk calls before it are already executed and stored; the gated call and everything after it stay pending.
-2. `ApprovalStore.create` writes a `pending` approval with `expires_at = now + APPROVAL_TTL_SECONDS` and an **action fingerprint**: `sha256(tool_name + "\n" + canonical_json(arguments))` (sorted keys, compact separators). Approving one write can never authorize a different write.
-3. `sessions.pending_state` stores `{trace_id, round_index, tool_rounds, user_text, approval_id, remaining_calls}`; the runtime returns `stop_reason="waiting_approval"` with `approval_id`. The paused session rejects new messages with 409.
-4. `POST /approvals/{id}/decision` uses a conditional UPDATE (CAS): `status='pending' AND expires_at > now`. A second decision or an expired approval returns 409.
-5. `POST /sessions/{id}/resume` checks the approval status and re-computes the fingerprint of the pending call (a tampered pending state fails with 409):
-   - `approved`: `ApprovalStore.consume` does a CAS `approved -> consumed` (exactly one resume can execute the tool), the tool runs, its `tool` message is stored, then remaining calls are processed (a second gated call pauses again with a new approval) and the loop continues in the same `trace_id`.
-   - `rejected`: no tool execution; a `tool` message `{"error": "Tool call rejected by approver: ..."}` is stored so the tool-call protocol stays valid and the model can react, then the loop continues.
-   - `pending` / `consumed` / expired / fingerprint mismatch: 409.
-6. When all pending calls are resolved, `pending_state` is cleared and the loop resumes at `round_index + 1` with the same `tool_rounds` counter.
+1. `run()` 遇到需要审批的工具调用时，之前的低风险调用已经执行并保存；当前需要审批的调用及其后续调用保持待处理状态。
+2. `ApprovalStore.create` 创建一条 `pending` 审批记录，设置 `expires_at = now + APPROVAL_TTL_SECONDS`，并生成**动作指纹**：`sha256(tool_name + "\n" + canonical_json(arguments))`（参数键排序、使用紧凑分隔符）。批准某一次写入，不会授权另一组不同参数的写入。
+3. `sessions.pending_state` 保存 `{trace_id, round_index, tool_rounds, user_text, approval_id, remaining_calls}`；Runtime 返回 `stop_reason="waiting_approval"` 和 `approval_id`。处于挂起状态的 Session 拒绝新消息并返回 409。
+4. `POST /approvals/{id}/decision` 使用带条件的 UPDATE（CAS）：`status='pending' AND expires_at > now`。重复决定或审批过期都会返回 409。
+5. `POST /sessions/{id}/resume` 检查审批状态，并重新计算待处理调用的指纹（如果挂起状态被篡改，则返回 409）：
+   - `approved`：`ApprovalStore.consume` 通过 CAS 将 `approved` 更新为 `consumed`（只有一次恢复能够执行该工具），随后执行工具并保存对应的 `tool` 消息；再处理剩余调用。如果又遇到需要审批的调用，则创建新审批并再次挂起，整个过程沿用同一个 `trace_id`。
+   - `rejected`：不执行工具，而是保存 `{"error": "Tool call rejected by approver: ..."}` 形式的 `tool` 消息，保证工具调用协议完整，再让模型根据拒绝结果继续处理。
+   - `pending` / `consumed` / 已过期 / 指纹不匹配：返回 409。
+6. 所有待处理调用解决后，清空 `pending_state`，从 `round_index + 1` 继续循环，并沿用原来的 `tool_rounds` 计数。
 
-Trace events: `approval.requested`, `approval.decided` (emitted by the API), `approval.consumed`, `tool.rejected`, `agent.resumed`; all share the turn's `trace_id`.
+Trace 事件包括： `approval.requested`, `approval.decided` (emitted by the API), `approval.consumed`, `tool.rejected`, `agent.resumed`; all share the turn's `trace_id`.
 
-### Session storage and resume
+### Session 存储与恢复
 
-SQLite tables:
+SQLite 数据表：
 
 - `sessions(id, user_id, created_at, updated_at)`
 - `messages(id, session_id, payload, created_at)` with `payload` holding the OpenAI-format message JSON and a cascade delete on the session.
 
-`append_message` returns the inserted row id and updates `sessions.updated_at`. `delete_messages_from(session_id, message_id)` rolls back the tail of a session. Existing databases created by the earlier scaffold are migrated with `PRAGMA table_info` + `ALTER TABLE` when `user_id`/`updated_at` are missing.
+`append_message` 返回新插入消息的行 ID，并更新 `sessions.updated_at`。`delete_messages_from(session_id, message_id)` 用于回滚 Session 消息尾部。对于早期脚手架创建的数据库，如果缺少 `user_id` 或 `updated_at`，会通过 `PRAGMA table_info` 检查并使用 `ALTER TABLE` 迁移。
 
-Because messages are persisted per session, a session can be resumed after a process restart simply by posting another message to the same `session_id`; the runtime reloads the persisted history before calling the model. Sessions with different ids (and users) never share messages.
+由于消息按 Session 持久化，进程重启后仍可通过相同的 `session_id` 继续普通对话，Runtime 会在调用模型前重新加载历史记录。需要注意：如果 Session 正处于审批挂起状态，必须先完成审批并调用 `/resume`，不能直接提交新消息。不同 Session（以及不同用户）的消息互相隔离。
 
-### Memory
+### 长期记忆（Memory）
 
-Long-term memory is separate from conversation history:
+长期记忆与对话历史分开存储：
 
-- **Write**: the model can call the `remember` tool (registered when `SQLiteMemoryStore` is configured) to store a durable fact or preference; `POST /users/{user_id}/memories` writes one manually. Records live in `memories(id, user_id, content, metadata, created_at)`.
-- **Retrieve**: once per user turn, after the session context is assembled and before the first model call, `memory.retrieve(query=user_text, user_id=session.user_id, limit=MEMORY_TOP_K)`.
-- **Ranking**: dependency-free term overlap. Latin text is tokenized into words, CJK runs into overlapping bigrams (SQLite's default tokenizers do not segment Chinese well). Memories sharing no term with the query are not returned; ties are broken by recency.
-- **Placement**: retrieved items are inserted as a clearly delimited `role="system"` block right after the system prompt and before the compressed summary and conversation history:
+- **写入**：模型可以调用 `remember` 工具（配置 `SQLiteMemoryStore` 时注册）保存长期有效的事实或偏好；也可以通过 `POST /users/{user_id}/memories` 手动写入。记录保存在 `memories(id, user_id, content, metadata, created_at)` 中。
+- **召回**：每次进入 Agent Loop 时，在首次调用模型之前执行一次 `memory.retrieve(query=user_text, user_id=session.user_id, limit=MEMORY_TOP_K)`。同一轮内部如果发生多次模型调用，会复用这次召回的结果。
+- **排序**：不依赖额外检索库，按词项重叠程度打分。拉丁字符按单词切分，连续中文字符按重叠二元组切分（SQLite 默认分词器对中文支持有限）。与查询没有共同词项的记忆不会被召回；得分相同时优先返回较新的记录。
+- **注入位置**：召回结果以边界明确的 `role="system"` 消息块插入，位置在 System Prompt 之后、压缩摘要和对话历史之前：
 
 ```
 <memory>
-Relevant long-term memories retrieved for this user:
+为当前用户召回的相关长期记忆：
 - [<id prefix>] <content>
 </memory>
 ```
 
-The user's own message is never modified. `EmptyMemoryStore` remains as an explicit placeholder when no backend is configured.
+不会修改用户原始消息。未配置记忆后端时，使用 `EmptyMemoryStore` 作为明确的空实现。
 
-### Context management and compression
+### 上下文管理与压缩
 
-`ContextBuilder.build(system_prompt, history, memory_items)` never mutates persisted history. Policy, in order:
+`ContextBuilder.build(system_prompt, history, memory_items)` 不会修改持久化的原始历史记录。处理策略如下：
 
-1. **Turn grouping**: history is split at each `user` message, so an assistant `tool_calls` message always stays together with its `tool` results.
-2. **Budget**: keep turns from newest to oldest while the total history stays within `MAX_CONTEXT_MESSAGES` messages and `MAX_CONTEXT_TOKENS` approximate tokens (system prompt and memory block included). The newest turn is always kept verbatim, even if it alone exceeds the budget.
-3. **Compression**: older turns that no longer fit are replaced by one rule-based summary line per turn (`User: ... | Assistant: ... | Tools: name(args); result: ...`), capped by `summary_max_chars` (newest old turns win; a single over-budget line is clipped rather than dropped). The summary is inserted as a `role="system"` message with a fixed header.
-4. **Truncation**: `tool` messages inside the kept turns longer than `max_tool_content_chars` (default 1200) are cut and marked `... [truncated]`.
-5. **Memory block**: inserted as described above.
-6. **Reasoning stripping**: `reasoning` fields are removed from every message sent to the model.
+1. **轮次分组**：以每条 `user` 消息作为新轮次的起点，确保 Assistant 的 `tool_calls` 消息始终与对应的 `tool` 结果保留在同一轮。
+2. **预算控制**：从新到旧保留完整轮次，同时满足 `MAX_CONTEXT_MESSAGES` 消息数量和 `MAX_CONTEXT_TOKENS` 近似 Token 预算（包含 System Prompt 和记忆块）。最新一轮始终原样保留，即使它单独就超过预算。
+3. **压缩**：无法完整保留的较早轮次会被替换为规则生成的摘要，每轮一行（`User: ... | Assistant: ... | Tools: name(args); result: ...`），总长度受 `summary_max_chars` 限制。优先保留较新的旧轮次；单行超预算时会截断，而不是直接丢弃。摘要以带固定标题的 `role="system"` 消息插入。
+4. **截断**：保留轮次中超过 `max_tool_content_chars`（默认 1200 字符）的 `tool` 消息会被截断，并添加 `... [truncated]` 标记。
+5. **记忆块**：按前文所述位置插入召回的长期记忆。
+6. **思考字段剥离**：发送给模型的所有消息都会移除 `reasoning` 字段。
 
-Which messages are kept, trimmed or dropped:
+不同类型消息的持久化与上下文处理方式如下：
 
-| Message type | Persisted | Sent to model | When over budget |
+| 消息类型 | 是否持久化 | 是否发送给模型 | 超出预算时的处理 |
 |---|---|---|---|
-| `system` prompt | no (config) | yes, first | never dropped |
-| memory block | in `memories` | yes, after system prompt | capped by `MEMORY_TOP_K` |
-| `user` / `assistant` text | yes | recent turns verbatim | older turns summarized |
-| `assistant` `tool_calls` | yes | kept with its turn | older turns summarized |
-| `tool` results | yes | kept with its turn | older turns summarized; oversized kept results truncated |
-| `assistant.reasoning` | yes | **no** | stripped |
-| compressed summary | no | yes, as `system` | regenerated per call |
+| `system` Prompt | 否（来自配置） | 是，放在最前 | 不丢弃 |
+| 记忆块 | 保存在 `memories` | 是，位于 System Prompt 之后 | 受 `MEMORY_TOP_K` 限制 |
+| `user` / `assistant` 文本 | 是 | 最近轮次原样发送 | 较早轮次生成摘要 |
+| `assistant` `tool_calls` | 是 | 与所属轮次一起保留 | 较早轮次生成摘要 |
+| `tool` 结果 | 是 | 与所属轮次一起保留 | 较早轮次生成摘要；保留轮次中过长的结果会被截断 |
+| `assistant.reasoning` | 是 | **否** | 发送前剥离 |
+| 压缩摘要 | 否 | 是，作为 `system` 消息发送 | 每次调用时重新生成 |
 
-Token counts are estimated by `estimate_tokens`: one token per CJK character plus one per four other characters, plus 4 tokens overhead per message. This avoids a tokenizer dependency; the budget is a soft limit, not an exact provider count. `BuiltContext.stats` records `message_count`, `history_count`, `dropped_messages`, `summarized_turns`, `truncated_messages`, `memory_items`, `token_estimate` and `compressed`, and the runtime traces them in `context.built`.
+`estimate_tokens` 用于估算 Token 数量：每个中日韩字符按 1 个 Token 计算，其他字符每 4 个按 1 个 Token 计算，每条消息额外增加 4 个 Token 开销。该方法避免引入分词器依赖，因此预算只是近似值，并非模型服务商的精确计数。`BuiltContext.stats` 会记录 `message_count`、`history_count`、`dropped_messages`、`summarized_turns`、`truncated_messages`、`memory_items`、`token_estimate` 和 `compressed`，Runtime 会通过 `context.built` Trace 记录这些指标。
 
-### Observability and trace
+### 可观测性与 Trace
 
-Every run emits events through a `TraceSink`. `CompositeTrace(LoggingTrace(), SQLiteTraceStore(db))` both logs and persists them to `trace_events(id, trace_id, session_id, event, payload, created_at)`. Events: `agent.started`, `memory.retrieved`, `context.built`, `llm.requested`, `llm.completed`, `llm.failed`, `tool.started`, `tool.completed`, `tool.failed`, `agent.max_tool_rounds`, `agent.completed`, `agent.failed`. Each event carries `trace_id` and `session_id`; the `trace_id` is returned by the chat endpoint and can be used with `GET /sessions/{session_id}/traces?trace_id=...`.
+每次运行都会通过 `TraceSink` 发出事件。`CompositeTrace(LoggingTrace(), SQLiteTraceStore(db))` 同时写入日志并持久化到 `trace_events(id, trace_id, session_id, event, payload, created_at)`。事件包括： `agent.started`, `memory.retrieved`, `context.built`, `llm.requested`, `llm.completed`, `llm.failed`, `tool.started`, `tool.completed`, `tool.failed`, `agent.max_tool_rounds`, `agent.completed`, `agent.failed`. 每个事件都携带 `trace_id` 和 `session_id`。聊天接口会返回 `trace_id`，可以将其与 `GET /sessions/{session_id}/traces?trace_id=...` 配合使用，查询单轮执行记录。
 
-### Error handling summary
+### 异常处理说明
 
-| Situation | Behaviour |
+| 情况 | 处理方式 |
 |---|---|
-| Missing API key / bad base URL | `LLMConfigurationError` -> HTTP 503 |
-| Provider HTTP 4xx (non-retryable) | `LLMRequestError` with `status_code` -> HTTP 502, no retry |
-| Provider HTTP 408/409/429/5xx, transport error | retried up to `LLM_MAX_RETRIES` with exponential backoff, then `LLMRequestError` -> HTTP 502 |
-| Malformed provider payload (no `choices`, bad `tool_calls`) | `LLMRequestError` -> HTTP 502 |
-| Model returns unparsable tool arguments | not fatal: `argument_error` becomes a tool result, loop continues |
-| Unknown tool / bad arguments / handler exception / timeout | tool message `{"error": ...}`, loop continues, `tool.failed` traced |
-| Tool-round limit reached | graceful wrap-up, `stop_reason="max_tool_rounds"`, HTTP 200 |
-| Approval-gated tool requested | `stop_reason="waiting_approval"` + `approval_id`, HTTP 200 |
-| New message sent while session is paused for approval | `PendingApprovalError` -> HTTP 409 |
-| Resume with nothing pending / approval still pending / expired / consumed / fingerprint mismatch | `NoPendingApprovalError` / `ApprovalStateError` -> HTTP 409 |
-| Approval id not found | `ApprovalNotFoundError` -> HTTP 404 |
-| Session missing | `SessionNotFoundError` -> HTTP 404 (nothing persisted) |
-| Any failure after the user message is stored | turn rolled back, `agent.failed` traced, error re-raised |
+| 缺少 API Key / Base URL 不合法 | `LLMConfigurationError` → HTTP 503 |
+| 模型服务返回不可重试的 HTTP 4xx | 携带 `status_code` 的 `LLMRequestError` → HTTP 502，不重试 |
+| 模型服务返回 HTTP 408/409/429/5xx 或传输错误 | 按指数退避策略最多重试 `LLM_MAX_RETRIES` 次，仍失败则抛出 `LLMRequestError` → HTTP 502 |
+| 模型响应结构异常（缺少 `choices`、`tool_calls` 格式错误） | `LLMRequestError` → HTTP 502 |
+| 模型返回无法解析的工具参数 | 不终止整轮：将 `argument_error` 转为工具结果，继续 Agent Loop |
+| 未知工具 / 参数错误 / 处理函数异常 / 超时 | 返回 `{"error": ...}` 形式的 Tool Message，继续循环并记录 `tool.failed` Trace |
+| 达到工具轮数上限 | 执行优雅收尾，返回 `stop_reason="max_tool_rounds"`，HTTP 200 |
+| 请求调用需要审批的工具 | 返回 `stop_reason="waiting_approval"` 和 `approval_id`，HTTP 200 |
+| Session 等待审批期间收到新消息 | `PendingApprovalError` → HTTP 409 |
+| 恢复时没有待处理状态 / 审批仍待决定 / 已过期 / 已消费 / 指纹不匹配 | `NoPendingApprovalError` / `ApprovalStateError` → HTTP 409 |
+| 审批 ID 不存在 | `ApprovalNotFoundError` → HTTP 404 |
+| Session 不存在 | `SessionNotFoundError` → HTTP 404（不会写入消息） |
+| 用户消息保存后的整轮执行失败 | 回滚本轮消息，记录 `agent.failed` Trace，然后重新抛出异常 |
 
-### Relationship to Agent Command Center (ACC)
+### 与 Agent Command Center（ACC）的关系
 
-This runtime reuses selected, portable implementation patterns from the author's ACC standalone Agent runtime, while keeping the new project independent from ACC's application kernel.
+本项目复用了作者在 ACC 独立 Agent 运行时中验证过的部分通用实现思路，同时保持本项目独立，不依赖 ACC 的应用内核。
 
-- The provider URL validation and credential-redaction boundaries in `app/llm/openai_compatible.py` are extracted and adapted from ACC's `_normalize_endpoint` and `_redact` helpers.
-- The approval flow in `app/agent/approvals.py` and `app/agent/runtime.py` ports ACC's approval kernel in a minimal form: action-fingerprint binding, one-shot CAS decisions, one-shot CAS consumption, TTL, `waiting_approval` pause and `resume`. ACC's mobile approval bridge, desktop task-level authorization and multi-agent takeover dispatch are intentionally not imported.
-- The workspace fence in `app/tools/builtin.py::Workspace` follows ACC's workspace boundary rule: resolve the path, then reject anything outside the root (including symlink escapes).
-- The tool registry and execution loop are exposed through new interfaces so they can be tested without ACC's database or CLI.
-- ACC-specific database tables, CLI commands, multi-agent coordination, approval bridges, privileged coordination operations and workspace patch ledgers are intentionally not imported.
+- `app/llm/openai_compatible.py` 中的服务地址校验和凭据脱敏边界，参考并改造自 ACC 的 `_normalize_endpoint` 与 `_redact` 辅助函数。
+- `app/agent/approvals.py` 和 `app/agent/runtime.py` 以精简形式移植了 ACC 的审批核心机制：动作指纹绑定、CAS 单次决定、CAS 单次消费、TTL、`waiting_approval` 挂起和 `resume`。没有引入 ACC 的移动端审批桥接、桌面任务级授权和多 Agent 接管调度。
+- `app/tools/builtin.py::Workspace` 中的工作区围栏遵循 ACC 的工作区边界规则：先解析路径，再拒绝所有位于根目录之外的目标（包括符号链接逃逸）。
+- 工具注册中心和执行循环通过本项目的新接口暴露，可以脱离 ACC 的数据库和 CLI 独立测试。
+- 本项目没有引入 ACC 专属的数据表、CLI 命令、多 Agent 协调、审批桥接、特权协调操作和工作区补丁账本。
 
-This is selective code reuse, not a claim that the ACC runtime was copied wholesale.
+这里是选择性复用通用实现，并非整体复制 ACC 运行时。
 
-## Tests
+## 测试
 
 ```bash
 pytest
 ```
 
-The suite uses `tests/helpers.py::ScriptedLLM`, a deterministic fake model, so no API key or network access is required.
+测试套件使用 `tests/helpers.py::ScriptedLLM` 作为确定性 Fake 模型，因此不需要 API Key，也不需要访问网络。
 
-| File | Coverage |
+| 测试文件 | 覆盖内容 |
 |---|---|
 | `test_runtime.py` | plain answer, single/multi-round tool calls, parallel tool calls in one round, tool errors (unknown tool, bad args, exception, schema violation), malformed JSON arguments, graceful max-round stop + fallback, LLM failure rollback (before and after a tool round), unknown session, reasoning stored but not resent, memory recall injection, `remember` across turns, trace events |
 | `test_context.py` | token estimate, turn grouping, message/token budget, newest-turn guarantee, rule-based summary, summary cap, tool-result truncation, memory block placement, reasoning stripping, invalid limits |
@@ -263,17 +263,17 @@ The suite uses `tests/helpers.py::ScriptedLLM`, a deterministic fake model, so n
 | `test_workspace_tools.py` | registration and `requires_approval`, write/read round trip, missing file, directory target, `../` traversal, absolute path, symlink escape (skipped if the OS refuses symlinks), size limit, non-UTF-8 rejection |
 | `test_runtime_approval.py` | pause → approve → resume, rejection becomes tool error, resume before decision, new message while paused, nothing to resume, fingerprint tamper detection, low-risk calls run before pausing, two gated calls pause twice, malformed gated call skips approval |
 
-## Development records
+## 开发记录
 
 - [docs/AI Prompt 与问题解决记录.md](docs/AI Prompt 与问题解决记录.md)：代表性 Prompt、协作分工、方案取舍、问题解决过程及人工验证。
 - [docs/项目问题与解决方案.md](docs/项目问题与解决方案.md)：开发过程中发现的问题、处理方式与测试验证。
 
-## Known limitations
+## 当前限制
 
-- Token counting is an estimate, not a provider tokenizer.
-- Context compression is rule-based (deterministic, no extra LLM call); `_summarize_turns` is the single place to swap in an LLM summarizer.
-- Memory retrieval is lexical (word + CJK bigram overlap), not embedding-based; `MemoryStore` is the boundary for a vector backend.
-- Tool timeout stops waiting on a daemon thread; Python cannot forcibly terminate the handler.
-- SQLite access opens a short-lived connection per operation; fine for this single-process exercise, not for high write concurrency.
-- `:memory:` is only reliable for a single store instance; use a file path when running the full app.
-- Approval consumption and writing the tool result are separate statements; if the process crashes between `consume` and storing the tool message, the session keeps a pending state pointing at a consumed approval and `resume` returns 409 instead of replaying a possibly side-effecting tool. Resolve by inspecting the session and starting a new turn.
+- Token 数量为近似估算，并非模型服务商的精确分词结果。
+- 上下文压缩采用规则摘要（结果确定，不额外调用 LLM）；后续如需替换为 LLM 摘要，可从 `_summarize_turns` 这一处接入。
+- Memory 检索基于词项重叠（单词 + 中文二元组），不是向量检索；`MemoryStore` 是未来接入向量检索后端的接口边界。
+- 工具超时只能停止等待守护线程，Python 无法强制终止已经运行的处理函数。
+- SQLite 每次操作都会创建短生命周期连接，适合当前单进程笔试项目，不适合高并发写入场景。
+- `:memory:` 仅适合单个 Store 实例；运行完整应用时应使用文件路径。
+- 审批消费与工具结果写入是分开的操作。如果进程在 `consume` 成功后、工具消息保存前崩溃，Session 会保留指向已消费审批的挂起状态；再次 `resume` 会返回 409，而不会重放可能产生副作用的工具。遇到这种情况，需要检查 Session 状态并开启新一轮任务。
