@@ -9,7 +9,7 @@ Tool selection is delegated to an LLM; the loop, tool registry, session persiste
 - [项目说明与运行方式（README）](README.md)：项目功能、技术方案、运行方法和测试情况。
 - [第四题：Agent 幂等与重试机制](docs/第四题-Agent幂等与重试机制.md)：笔试题完整回答，包含设计思路、仓库实现和后续改进。
 - [项目问题与解决方案](docs/项目问题与解决方案.md)：开发过程中遇到的问题、处理方式及验证结果。
-- [AI 辅助开发与工程决策记录](docs/AI辅助开发记录.md)：代表性 Prompt、方案取舍、典型问题解决过程及人工验证。
+- [AI 协作开发与工程决策记录](docs/AI协作开发与工程决策记录.md)：代表性 Prompt、协作分工、方案取舍、问题解决过程及人工验证。
 
 ## Scope
 
@@ -265,7 +265,7 @@ The suite uses `tests/helpers.py::ScriptedLLM`, a deterministic fake model, so n
 
 ## Development records
 
-- [docs/AI辅助开发记录.md](docs/AI辅助开发记录.md)：代表性 Prompt、方案取舍、典型问题解决过程及人工验证。
+- [docs/AI协作开发与工程决策记录.md](docs/AI协作开发与工程决策记录.md)：代表性 Prompt、协作分工、方案取舍、问题解决过程及人工验证。
 - [docs/项目问题与解决方案.md](docs/项目问题与解决方案.md)：开发过程中发现的问题、处理方式与测试验证。
 
 ## Known limitations
