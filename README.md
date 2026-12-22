@@ -86,7 +86,7 @@ app/
     builtin.py               calculator, search, todo, remember, fs_read, fs_write
   observability/trace.py     TraceSink, LoggingTrace, SQLiteTraceStore
 docs/
-  architecture-async-and-idempotency.md   Part 2 architecture design (idempotent retries and async execution)
+  architecture-idempotency-and-retry.md  Part 2 architecture design (agent idempotency and retry)
   ai-prompts.md              AI prompts used while developing
   issues-and-solutions.md    Problems met and how they were resolved
 tests/                       Pytest suite with a scripted fake LLM
