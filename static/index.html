@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minimal Agent Runtime · 控制台</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --panel: #ffffff;
+    --border: #e3e6ea;
+    --text: #1c2128;
+    --muted: #6b7684;
+    --accent: #2f6feb;
+    --accent-soft: #e8f0fe;
+    --ok: #1a7f4b;
+    --ok-soft: #e6f5ec;
+    --warn: #9a6700;
+    --warn-soft: #fff4d6;
+    --err: #c0392b;
+    --err-soft: #fdecea;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+          "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    color: var(--text);
+    background: var(--bg);
+    overflow: hidden;
+  }
+  button, input, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; opacity: .55; }
+
+  .app { display: grid; grid-template-columns: 264px minmax(0, 1fr) 360px; height: 100vh; }
+
+  /* ---------- 侧栏 ---------- */
+  .side { background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
+  .brand { padding: 14px 16px 10px; border-bottom: 1px solid var(--border); }
+  .brand h1 { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: .2px; }
+  .brand p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+  .health { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #b9c0c9; flex: none; }
+  .dot.ok { background: #2bb673; }
+  .dot.bad { background: #e0523f; }
+
+  .newbox { padding: 12px 16px; border-bottom: 1px solid var(--border); display: grid; gap: 8px; }
+  .field { width: 100%; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+  .field:focus, textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  .btn { padding: 7px 12px; border: 1px solid var(--border); border-radius: 8px; background: #fff; transition: background .12s; }
+  .btn:hover:not(:disabled) { background: #f2f4f7; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover:not(:disabled) { background: #2559c9; }
+  .btn.ok { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .btn.danger { background: #fff; border-color: #e6b8b2; color: var(--err); }
+  .btn.sm { padding: 4px 9px; font-size: 12px; }
+
+  .sessions { flex: 1; overflow-y: auto; padding: 8px; }
+  .sitem { padding: 9px 10px; border-radius: 8px; cursor: pointer; display: grid; gap: 3px; border: 1px solid transparent; }
+  .sitem:hover { background: #f4f6f8; }
+  .sitem.active { background: var(--accent-soft); border-color: #cfe0fd; }
+  .sitem .id { font-family: var(--mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sitem .meta { font-size: 11.5px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+  .tag { display: inline-block; padding: 0 6px; border-radius: 999px; font-size: 11px; line-height: 18px; background: #eef1f4; color: var(--muted); }
+  .tag.warn { background: var(--warn-soft); color: var(--warn); }
+  .empty { padding: 22px 14px; text-align: center; color: var(--muted); font-size: 13px; }
+
+  /* ---------- 会话主区 ---------- */
+  .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .mainhead { padding: 12px 18px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; }
+  .mainhead .title { font-weight: 600; }
+  .mainhead .sub { font-size: 12px; color: var(--muted); font-family: var(--mono); }
+  .spacer { flex: 1; }
+
+  .chat { flex: 1; overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+  .msg { max-width: 78%; display: flex; flex-direction: column; gap: 4px; }
+  .msg.user { align-self: flex-end; align-items: flex-end; }
+  .msg.assistant { align-self: flex-start; }
+  .msg.tool { align-self: stretch; max-width: 100%; }
+  .role { font-size: 11.5px; color: var(--muted); }
+  .bubble { padding: 9px 12px; border-radius: 12px; background: var(--panel); border: 1px solid var(--border); white-space: pre-wrap; word-break: break-word; }
+  .msg.user .bubble { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .msg.tool .bubble { background: #fbfbfc; font-family: var(--mono); font-size: 12.5px; }
+  .toolname { font-family: var(--mono); font-size: 12px; color: var(--accent); }
+  details.reason { border: 1px dashed var(--border); border-radius: 8px; padding: 6px 10px; background: #fcfcfd; max-width: 78%; }
+  details.reason summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+  details.reason pre { margin: 6px 0 0; font-family: var(--mono); font-size: 12px; white-space: pre-wrap; word-break: break-word; color: #47505b; }
+  .call { border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; background: #fbfbfc; font-family: var(--mono); font-size: 12.5px; }
+  .call .k { color: var(--accent); }
+
+  .banner { margin: 0 18px 12px; padding: 12px 14px; border-radius: var(--radius); border: 1px solid #f0d48a; background: var(--warn-soft); display: grid; gap: 8px; }
+  .banner h3 { margin: 0; font-size: 13.5px; color: var(--warn); }
+  .banner pre { margin: 0; padding: 8px 10px; background: #fff; border: 1px solid var(--border); border-radius: 8px; font-family: var(--mono); font-size: 12px; overflow-x: auto; }
+  .banner .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .banner .hint { font-size: 12px; color: var(--muted); }
+
+  .composer { padding: 12px 18px 16px; background: var(--panel); border-top: 1px solid var(--border); display: grid; gap: 8px; }
+  .composer textarea { width: 100%; min-height: 62px; max-height: 180px; resize: vertical; padding: 9px 11px; border: 1px solid var(--border); border-radius: 10px; }
+  .composer .row { display: flex; align-items: center; gap: 10px; }
+  .composer .tip { font-size: 12px; color: var(--muted); }
+
+  /* ---------- 右侧面板 ---------- */
+  .side2 { background: var(--panel); border-left: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
+  .tabs { display: flex; border-bottom: 1px solid var(--border); }
+  .tab { flex: 1; padding: 10px 6px; text-align: center; font-size: 13px; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+  .panel { flex: 1; overflow-y: auto; padding: 12px; display: none; }
+  .panel.active { display: block; }
+
+  .ev { border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px; margin-bottom: 7px; background: #fff; }
+  .ev .top { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+  .ev .name { font-family: var(--mono); font-weight: 600; }
+  .ev .time { margin-left: auto; color: var(--muted); font-size: 11px; }
+  .ev pre { margin: 5px 0 0; font-family: var(--mono); font-size: 11.5px; white-space: pre-wrap; word-break: break-word; color: #47505b; }
+  .ev.agent .name { color: #7b4bc9; }
+  .ev.llm .name { color: var(--accent); }
+  .ev.tool .name { color: var(--ok); }
+  .ev.toolfail .name { color: var(--err); }
+  .ev.approval .name { color: var(--warn); }
+  .ev.memory .name, .ev.context .name { color: #0f7c8a; }
+
+  .card { border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px; margin-bottom: 8px; background: #fff; display: grid; gap: 5px; }
+  .card .head { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+  .card .head .name { font-family: var(--mono); font-weight: 600; }
+  .card pre { margin: 0; padding: 7px 9px; background: #fbfbfc; border: 1px solid var(--border); border-radius: 6px; font-family: var(--mono); font-size: 11.5px; overflow-x: auto; }
+  .status { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; line-height: 18px; background: #eef1f4; color: var(--muted); }
+  .status.pending { background: var(--warn-soft); color: var(--warn); }
+  .status.approved { background: var(--ok-soft); color: var(--ok); }
+  .status.rejected, .status.failed { background: var(--err-soft); color: var(--err); }
+  .status.consumed { background: var(--accent-soft); color: var(--accent); }
+
+  .toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); padding: 9px 16px; border-radius: 999px; background: #1c2128; color: #fff; font-size: 13px; box-shadow: 0 6px 20px rgba(0,0,0,.18); opacity: 0; pointer-events: none; transition: opacity .18s; z-index: 20; max-width: 80vw; }
+  .toast.show { opacity: 1; }
+  .toast.err { background: var(--err); }
+
+  @media (max-width: 1080px) {
+    .app { grid-template-columns: 220px minmax(0, 1fr); }
+    .side2 { display: none; }
+  }
+  @media (max-width: 760px) {
+    .app { grid-template-columns: minmax(0, 1fr); }
+    .side { display: none; }
+    .msg { max-width: 92%; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- 侧栏：会话 -->
+  <aside class="side">
+    <div class="brand">
+      <h1>Minimal Agent Runtime</h1>
+      <p>Agent 调试控制台</p>
+      <div class="health"><span class="dot" id="healthDot"></span><span id="healthText">检查中…</span></div>
+    </div>
+    <div class="newbox">
+      <input class="field" id="userId" value="default" placeholder="user_id" autocomplete="off">
+      <button class="btn primary" id="newBtn">新建会话</button>
+    </div>
+    <div class="sessions" id="sessions"></div>
+  </aside>
+
+  <!-- 主区：对话 -->
+  <main class="main">
+    <div class="mainhead">
+      <div>
+        <div class="title" id="chatTitle">未选择会话</div>
+        <div class="sub" id="chatSub">从左侧选择或新建一个会话</div>
+      </div>
+      <div class="spacer"></div>
+      <button class="btn sm" id="refreshBtn" title="重新拉取当前会话">刷新</button>
+      <button class="btn sm danger" id="deleteBtn" disabled>删除会话</button>
+    </div>
+
+    <div class="chat" id="chat"></div>
+    <div id="banner"></div>
+
+    <div class="composer">
+      <textarea id="input" placeholder="输入消息，Ctrl/⌘ + Enter 发送" disabled></textarea>
+      <div class="row">
+        <span class="tip" id="tip">发送后同步执行 Agent 循环，可能耗时较长</span>
+        <div class="spacer"></div>
+        <button class="btn primary" id="sendBtn" disabled>发送</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- 右侧：trace / 审批 / 记忆 -->
+  <aside class="side2">
+    <div class="tabs">
+      <div class="tab active" data-tab="trace">Trace</div>
+      <div class="tab" data-tab="approvals">审批</div>
+      <div class="tab" data-tab="memory">记忆</div>
+    </div>
+    <div class="panel active" id="panel-trace"></div>
+    <div class="panel" id="panel-approvals"></div>
+    <div class="panel" id="panel-memory"></div>
+  </aside>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+
+const state = {
+  sessions: [],
+  currentId: null,
+  session: null,
+  messages: [],
+  approvals: [],
+  events: [],
+  memories: [],
+  tab: "trace",
+  busy: false,
+};
+
+const $ = (id) => document.getElementById(id);
+
+/* ---------- 工具 ---------- */
+function esc(v) {
+  if (v === null || v === undefined) return "";
+  return String(v).replace(/[&<>"']/g, (c) => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+  ));
+}
+
+function fmtTime(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return esc(iso);
+  return d.toLocaleTimeString("zh-CN", { hour12: false });
+}
+
+function fmtDate(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return esc(iso);
+  return d.toLocaleString("zh-CN", { hour12: false });
+}
+
+function pretty(v) {
+  if (typeof v === "string") {
+    try { return JSON.stringify(JSON.parse(v), null, 2); } catch (_) { return v; }
+  }
+  try { return JSON.stringify(v, null, 2); } catch (_) { return String(v); }
+}
+
+let toastTimer = null;
+function toast(msg, isErr) {
+  const el = $("toast");
+  el.textContent = msg;
+  el.className = "toast show" + (isErr ? " err" : "");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = "toast"; }, 3600);
+}
+
+async function api(path, opts = {}) {
+  const init = { method: opts.method || "GET", headers: {} };
+  if (opts.body !== undefined) {
+    init.headers["Content-Type"] = "application/json";
+    init.body = JSON.stringify(opts.body);
+  }
+  const res = await fetch(path, init);
+  const text = await res.text();
+  let data = null;
+  if (text) { try { data = JSON.parse(text); } catch (_) { data = { detail: text }; } }
+  if (!res.ok) {
+    let detail = data && data.detail !== undefined ? data.detail : `HTTP ${res.status}`;
+    if (typeof detail !== "string") detail = JSON.stringify(detail);
+    const err = new Error(detail);
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+function setBusy(flag) {
+  state.busy = flag;
+  const hasSession = !!state.currentId;
+  const paused = !!(state.session && state.session.pending);
+  $("sendBtn").disabled = flag || !hasSession || paused;
+  $("input").disabled = flag || !hasSession;
+  $("newBtn").disabled = flag;
+  $("deleteBtn").disabled = flag || !hasSession;
+  $("refreshBtn").disabled = flag || !hasSession;
+  $("sendBtn").textContent = flag ? "执行中…" : "发送";
+}
+
+/* ---------- 数据加载 ---------- */
+async function loadHealth() {
+  try {
+    await api("/health");
+    $("healthDot").className = "dot ok";
+    $("healthText").textContent = "服务正常";
+  } catch (_) {
+    $("healthDot").className = "dot bad";
+    $("healthText").textContent = "服务不可达";
+  }
+}
+
+async function loadSessions() {
+  const data = await api("/sessions");
+  state.sessions = data.sessions || [];
+  renderSessions();
+}
+
+async function selectSession(id) {
+  state.currentId = id;
+  await refreshCurrent();
+  renderSessions();
+}
+
+async function refreshCurrent() {
+  if (!state.currentId) return;
+  const sid = encodeURIComponent(state.currentId);
+  const [session, approvals, traces] = await Promise.all([
+    api(`/sessions/${sid}`),
+    api(`/sessions/${sid}/approvals`).catch(() => ({ approvals: [] })),
+    api(`/sessions/${sid}/traces?limit=300`).catch(() => ({ events: [] })),
+  ]);
+  state.session = session;
+  state.messages = session.messages || [];
+  state.approvals = approvals.approvals || [];
+  state.events = traces.events || [];
+  await loadMemories();
+  renderAll();
+}
+
+async function loadMemories() {
+  const uid = (state.session && state.session.user_id) || $("userId").value.trim() || "default";
+  try {
+    const data = await api(`/users/${encodeURIComponent(uid)}/memories`);
+    state.memories = data.memories || [];
+  } catch (_) {
+    state.memories = [];
+  }
+}
+
+/* ---------- 动作 ---------- */
+async function newSession() {
+  const userId = $("userId").value.trim() || "default";
+  setBusy(true);
+  try {
+    const created = await api("/sessions", { method: "POST", body: { user_id: userId } });
+    await loadSessions();
+    await selectSession(created.session_id);
+    toast("已创建会话");
+  } catch (e) {
+    toast("创建失败：" + e.message, true);
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function deleteSession() {
+  if (!state.currentId) return;
+  if (!confirm("删除该会话及其全部消息？此操作不可撤销。")) return;
+  setBusy(true);
+  try {
+    await api(`/sessions/${encodeURIComponent(state.currentId)}`, { method: "DELETE" });
+    state.currentId = null;
+    state.session = null;
+    state.messages = [];
+    state.approvals = [];
+    state.events = [];
+    await loadSessions();
+    renderAll();
+    toast("已删除");
+  } catch (e) {
+    toast("删除失败：" + e.message, true);
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function send() {
+  const text = $("input").value.trim();
+  if (!text || !state.currentId || state.busy) return;
+  setBusy(true);
+  $("input").value = "";
+  try {
+    const res = await api(`/sessions/${encodeURIComponent(state.currentId)}/messages`, {
+      method: "POST",
+      body: { message: text },
+    });
+    if (res.stop_reason === "waiting_approval") {
+      toast("需要人工审批，请在下方处理");
+      switchTab("approvals");
+    } else if (res.stop_reason === "max_tool_rounds") {
+      toast("已达到工具轮次上限");
+    } else {
+      toast("完成");
+    }
+  } catch (e) {
+    toast("执行失败：" + e.message, true);
+    $("input").value = text;
+  } finally {
+    await refreshCurrent().catch(() => {});
+    setBusy(false);
+  }
+}
+
+async function decide(approvalId, approved) {
+  if (state.busy) return;
+  const approver = (state.session && state.session.user_id) || "user";
+  setBusy(true);
+  try {
+    await api(`/approvals/${encodeURIComponent(approvalId)}/decision`, {
+      method: "POST",
+      body: { approved: approved, approver: approver },
+    });
+    toast(approved ? "已批准，继续执行" : "已拒绝");
+    await api(`/sessions/${encodeURIComponent(state.currentId)}/resume`, { method: "POST" });
+  } catch (e) {
+    toast("操作失败：" + e.message, true);
+  } finally {
+    await refreshCurrent().catch(() => {});
+    setBusy(false);
+  }
+}
+
+async function addMemory() {
+  const uid = (state.session && state.session.user_id) || $("userId").value.trim() || "default";
+  const text = prompt("写入一条长期记忆：");
+  if (!text || !text.trim()) return;
+  try {
+    await api(`/users/${encodeURIComponent(uid)}/memories`, {
+      method: "POST",
+      body: { content: text.trim() },
+    });
+    await loadMemories();
+    renderMemory();
+    toast("已写入记忆");
+  } catch (e) {
+    toast("写入失败：" + e.message, true);
+  }
+}
+
+/* ---------- 渲染 ---------- */
+function renderSessions() {
+  const box = $("sessions");
+  if (!state.sessions.length) {
+    box.innerHTML = '<div class="empty">还没有会话<br>点上方「新建会话」开始</div>';
+    return;
+  }
+  box.innerHTML = state.sessions.map((s) => {
+    const active = s.id === state.currentId ? " active" : "";
+    return `<div class="sitem${active}" data-id="${esc(s.id)}">
+      <div class="id">${esc(s.id.slice(0, 8))}…</div>
+      <div class="meta"><span class="tag">${esc(s.user_id)}</span><span>${esc(fmtDate(s.updated_at))}</span></div>
+    </div>`;
+  }).join("");
+  box.querySelectorAll(".sitem").forEach((el) => {
+    el.onclick = () => selectSession(el.dataset.id).catch((e) => toast(e.message, true));
+  });
+}
+
+function renderHeader() {
+  if (!state.session) {
+    $("chatTitle").textContent = "未选择会话";
+    $("chatSub").textContent = "从左侧选择或新建一个会话";
+    $("deleteBtn").disabled = true;
+    return;
+  }
+  const s = state.session;
+  $("chatTitle").textContent = "会话 " + s.session_id.slice(0, 8) + "…";
+  $("chatSub").textContent = `${s.user_id} · ${s.messages.length} 条消息 · 更新于 ${fmtDate(s.updated_at)}`;
+}
+
+function renderMessages() {
+  const box = $("chat");
+  if (!state.currentId) {
+    box.innerHTML = '<div class="empty">选择或新建一个会话后即可对话</div>';
+    return;
+  }
+  if (!state.messages.length) {
+    box.innerHTML = '<div class="empty">这个会话还没有消息</div>';
+    return;
+  }
+  const html = state.messages.map((m) => {
+    const role = m.role || "unknown";
+    if (role === "tool") {
+      return `<div class="msg tool">
+        <div class="role">工具结果 · <span class="toolname">${esc(m.name || "")}</span></div>
+        <div class="bubble">${esc(pretty(m.content))}</div>
+      </div>`;
+    }
+    if (role === "user") {
+      return `<div class="msg user"><div class="role">用户</div><div class="bubble">${esc(m.content)}</div></div>`;
+    }
+    let parts = "";
+    if (m.reasoning) {
+      parts += `<details class="reason"><summary>思考过程</summary><pre>${esc(m.reasoning)}</pre></details>`;
+    }
+    if (m.content) {
+      parts += `<div class="bubble">${esc(m.content)}</div>`;
+    }
+    if (Array.isArray(m.tool_calls) && m.tool_calls.length) {
+      parts += m.tool_calls.map((c) => {
+        const fn = c.function || {};
+        return `<div class="call"><span class="k">${esc(fn.name || "?")}</span>(${esc(pretty(fn.arguments))})</div>`;
+      }).join("");
+    }
+    if (!parts) parts = '<div class="bubble"><span style="color:var(--muted)">（空响应）</span></div>';
+    return `<div class="msg assistant"><div class="role">助手</div>${parts}</div>`;
+  }).join("");
+  box.innerHTML = html;
+  box.scrollTop = box.scrollHeight;
+}
+
+function renderBanner() {
+  const box = $("banner");
+  const pending = state.session && state.session.pending;
+  if (!pending) { box.innerHTML = ""; return; }
+  const rec = state.approvals.find((a) => a.id === pending.approval_id);
+  const calls = pending.remaining_calls || [];
+  const first = calls[0] || {};
+  const args = rec ? rec.arguments : (first.arguments || {});
+  const exp = rec ? rec.expires_at : "";
+  box.innerHTML = `<div class="banner">
+    <h3>需要人工审批 · ${esc(rec ? rec.tool_name : first.name || "工具")}</h3>
+    <pre>${esc(pretty(args))}</pre>
+    <div class="row">
+      <button class="btn ok" id="approveBtn">批准并执行</button>
+      <button class="btn danger" id="rejectBtn">拒绝</button>
+      <span class="hint">待处理调用 ${calls.length} 个 · 第 ${esc(pending.round_index)} 轮${exp ? " · 有效期至 " + esc(fmtDate(exp)) : ""}</span>
+    </div>
+    <div class="hint">批准后会自动调用 resume 继续同一轮执行；审批与动作指纹绑定，仅对这一次调用生效。</div>
+  </div>`;
+  $("approveBtn").onclick = () => decide(pending.approval_id, true);
+  $("rejectBtn").onclick = () => decide(pending.approval_id, false);
+}
+
+function eventClass(name) {
+  if (name.startsWith("tool.failed")) return "toolfail";
+  if (name.startsWith("tool.")) return "tool";
+  if (name.startsWith("llm.")) return "llm";
+  if (name.startsWith("approval.")) return "approval";
+  if (name.startsWith("memory.")) return "memory";
+  if (name.startsWith("context.")) return "context";
+  return "agent";
+}
+
+function renderTrace() {
+  const box = $("panel-trace");
+  if (!state.currentId) { box.innerHTML = '<div class="empty">未选择会话</div>'; return; }
+  if (!state.events.length) { box.innerHTML = '<div class="empty">暂无 trace 事件</div>'; return; }
+  box.innerHTML = state.events.map((ev) => {
+    const payload = ev.payload || {};
+    const keys = Object.keys(payload);
+    return `<div class="ev ${eventClass(ev.event)}">
+      <div class="top"><span class="name">${esc(ev.event)}</span><span class="time">${esc(fmtTime(ev.created_at))}</span></div>
+      ${keys.length ? `<pre>${esc(pretty(payload))}</pre>` : ""}
+    </div>`;
+  }).join("");
+}
+
+function renderApprovals() {
+  const box = $("panel-approvals");
+  if (!state.currentId) { box.innerHTML = '<div class="empty">未选择会话</div>'; return; }
+  if (!state.approvals.length) { box.innerHTML = '<div class="empty">该会话没有审批记录</div>'; return; }
+  box.innerHTML = state.approvals.slice().reverse().map((a) => `
+    <div class="card">
+      <div class="head">
+        <span class="name">${esc(a.tool_name)}</span>
+        <span class="status ${esc(a.status)}">${esc(a.status)}</span>
+        <span class="spacer"></span>
+        <span style="color:var(--muted);font-size:11px">${esc(fmtTime(a.created_at))}</span>
+      </div>
+      <pre>${esc(pretty(a.arguments))}</pre>
+      <div style="font-size:11px;color:var(--muted)">
+        指纹 ${esc(String(a.arguments_fingerprint || "").slice(0, 16))}…
+        ${a.decided_by ? " · 决定人 " + esc(a.decided_by) : ""}
+        ${a.decided_at ? " · " + esc(fmtDate(a.decided_at)) : ""}
+      </div>
+    </div>`).join("");
+}
+
+function renderMemory() {
+  const box = $("panel-memory");
+  const uid = (state.session && state.session.user_id) || $("userId").value.trim() || "default";
+  const head = `<div style="margin-bottom:10px;display:flex;align-items:center;gap:8px">
+    <span style="font-size:12px;color:var(--muted)">user_id：<b>${esc(uid)}</b></span>
+    <span class="spacer"></span>
+    <button class="btn sm" id="addMemBtn">写入记忆</button>
+  </div>`;
+  if (!state.memories.length) {
+    box.innerHTML = head + '<div class="empty">该用户还没有长期记忆</div>';
+  } else {
+    box.innerHTML = head + state.memories.map((m) => `
+      <div class="card">
+        <div class="head"><span class="name">${esc(String(m.id).slice(0, 8))}…</span>
+          <span class="spacer"></span><span style="color:var(--muted);font-size:11px">${esc(m.metadata && m.metadata.created_at ? fmtDate(m.metadata.created_at) : "")}</span></div>
+        <div style="white-space:pre-wrap;word-break:break-word">${esc(m.content)}</div>
+      </div>`).join("");
+  }
+  const btn = $("addMemBtn");
+  if (btn) btn.onclick = addMemory;
+}
+
+function renderAll() {
+  renderHeader();
+  renderMessages();
+  renderBanner();
+  renderTrace();
+  renderApprovals();
+  renderMemory();
+  const paused = !!(state.session && state.session.pending);
+  $("tip").textContent = paused
+    ? "当前会话停在审批门控，处理上方审批后才能继续发消息"
+    : "发送后同步执行 Agent 循环，可能耗时较长";
+  setBusy(state.busy);
+}
+
+function switchTab(name) {
+  state.tab = name;
+  document.querySelectorAll(".tab").forEach((t) => {
+    t.classList.toggle("active", t.dataset.tab === name);
+  });
+  document.querySelectorAll(".panel").forEach((p) => {
+    p.classList.toggle("active", p.id === "panel-" + name);
+  });
+}
+
+/* ---------- 事件绑定 ---------- */
+$("newBtn").onclick = newSession;
+$("sendBtn").onclick = send;
+$("deleteBtn").onclick = deleteSession;
+$("refreshBtn").onclick = () => refreshCurrent().catch((e) => toast(e.message, true));
+$("input").addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); send(); }
+});
+document.querySelectorAll(".tab").forEach((t) => { t.onclick = () => switchTab(t.dataset.tab); });
+$("userId").addEventListener("change", () => { loadMemories().then(renderMemory).catch(() => {}); });
+
+/* ---------- 启动 ---------- */
+(async function init() {
+  renderAll();
+  await loadHealth();
+  try {
+    await loadSessions();
+  } catch (e) {
+    toast("加载会话失败：" + e.message, true);
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app.agent.approvals import (
@@ -295,6 +299,20 @@ def create_app(
     def create_memory(user_id: str, request: MemoryCreateRequest) -> dict:
         memory_id = memory.save(request.content, user_id=user_id)
         return {"id": memory_id, "user_id": user_id, "content": request.content}
+
+    # Minimal debug console: a single self-contained HTML file, no build step.
+    # Mounted last so it never shadows the API routes above.
+    static_dir = Path(__file__).resolve().parent.parent / "static"
+    if static_dir.is_dir():
+        app.mount(
+            "/static",
+            StaticFiles(directory=str(static_dir)),
+            name="static",
+        )
+
+        @app.get("/", include_in_schema=False)
+        def console() -> FileResponse:
+            return FileResponse(static_dir / "index.html")
 
     return app
 
