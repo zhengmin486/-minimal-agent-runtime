@@ -4,6 +4,13 @@ A small Agent Runtime implemented without an Agent orchestration framework.
 
 Tool selection is delegated to an LLM; the loop, tool registry, session persistence, context policy, long-term memory and tracing are owned by this application. LangGraph, OpenHands, OpenClaw, PI and similar frameworks are not used.
 
+## 提交材料（HR 可直接查看）
+
+- [项目说明与运行方式（README）](README.md)：项目功能、技术方案、运行方法和测试情况。
+- [第四题：Agent 幂等与重试机制](docs/第四题-Agent幂等与重试机制.md)：笔试题完整回答，包含设计思路、仓库实现和后续改进。
+- [项目问题与解决方案](docs/项目问题与解决方案.md)：开发过程中遇到的问题、处理方式及验证结果。
+- [AI 辅助开发记录](docs/AI辅助开发记录.md)：AI 工具使用过程、人工决策与审查记录。
+
 ## Scope
 
 - Agent loop: user message -> model response -> tool execution -> model follow-up -> final answer.
@@ -86,9 +93,9 @@ app/
     builtin.py               calculator, search, todo, remember, fs_read, fs_write
   observability/trace.py     TraceSink, LoggingTrace, SQLiteTraceStore
 docs/
-  architecture-idempotency-and-retry.md  Part 2 architecture design (agent idempotency and retry)
-  ai-prompts.md              AI prompts used while developing
-  issues-and-solutions.md    Problems met and how they were resolved
+  第四题-Agent幂等与重试机制.md  笔试第四题：Agent 幂等与重试机制
+  项目问题与解决方案.md          开发问题、处理方式与验证结果
+  AI辅助开发记录.md              AI 使用过程与人工审查记录
 tests/                       Pytest suite with a scripted fake LLM
 ```
 
