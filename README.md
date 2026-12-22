@@ -86,7 +86,7 @@ app/
     memory.py                MemoryStore 协议与 SQLite 实现
     approvals.py             审批存储：动作指纹、CAS 决定和有效期
   llm/
-    base.py                  LLMClient protocol and error types
+    base.py                  LLMClient 协议与异常类型
     openai_compatible.py     Chat Completions 适配器与响应解析
   tools/
     registry.py              工具定义、注册中心、参数校验和超时控制
